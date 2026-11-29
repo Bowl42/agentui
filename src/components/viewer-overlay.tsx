@@ -331,7 +331,9 @@ function ViewerOverlay({
         {dock && (
           <div
             data-slot="viewer-overlay-dock"
-            className="mx-auto w-full max-w-column shrink-0 px-4 pt-2 pb-3"
+            // Its foot clear of the home indicator, but for over an
+            // on-screen keyboard (which covers it).
+            className="mx-auto w-full max-w-column shrink-0 px-4 pt-2 pb-safe-or-3 in-data-keyboard:pb-3"
           >
             {dock}
           </div>

@@ -67,6 +67,18 @@ export const Default: Story = {
     })
     const field = within(dialog).getByRole("textbox", { name: "Name" })
     await waitFor(() => expect(field).toHaveFocus())
+    // As much room under its buttons as over its title.
+    await Promise.all(dialog.getAnimations().map((each) => each.finished))
+    const box = dialog.getBoundingClientRect()
+    const title = within(dialog)
+      .getByRole("heading", { name: "Rename conversation" })
+      .getBoundingClientRect()
+    const save = within(dialog)
+      .getByRole("button", { name: "Save" })
+      .getBoundingClientRect()
+    await expect(Math.round(box.bottom - save.bottom)).toBe(
+      Math.round(title.top - box.top)
+    )
     await userEvent.clear(field)
     await expect(
       within(dialog).getByRole("button", { name: "Save" })
