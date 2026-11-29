@@ -830,7 +830,7 @@ function ModelPicker({
   onCustomModel,
   onPageChange,
   customInput = false,
-  showEffort = true,
+  showEffort: showEffortProp,
   showGroupIcon = false,
   showGroup = false,
   groupLimit,
@@ -907,7 +907,12 @@ function ModelPicker({
   customInput?: boolean
   /** The key that opens it, the app's to bind: shown on the search, "⌘M". */
   shortcut?: string
-  /** Whether the trigger says the effort; not where a toolbar folds. */
+  /**
+   * Whether the trigger says the effort; not where a toolbar folds. By
+   * default it does, but as a form's field (`field`) without
+   * `onEffortChange` (the effort chosen elsewhere, e.g. a `Select`
+   * beside it).
+   */
   showEffort?: boolean
   /**
    * Whether the trigger shows the chosen model's group's `icon` before
@@ -991,6 +996,7 @@ function ModelPicker({
   children?: React.ReactNode
 }) {
   const labels = { ...defaultLabels, ...labelsProp }
+  const showEffort = showEffortProp ?? !(field && !onEffortChange)
   // A sheet, as on a phone, on any touch-first screen: anchored, the
   // keyboard would cover it. There a page over its pane, in fact: its
   // search stays under its header, its list ends at the keyboard.
@@ -1122,7 +1128,7 @@ function ModelPicker({
             [selected?.label ?? valueLabel ?? value, selected?.badge]
               .filter(Boolean)
               .join(" "),
-            currentEffort?.label,
+            showEffort ? currentEffort?.label : undefined,
           ]
             .filter(Boolean)
             .join(" · ")

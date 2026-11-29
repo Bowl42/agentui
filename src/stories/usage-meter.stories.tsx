@@ -644,6 +644,37 @@ export const RingsBreakdown: Story = {
 }
 
 /**
+ * `quiet`: a use that is normal, in the muted text's grey, ring and bar;
+ * beside it a warning and a destructive one stand out.
+ */
+export const Quiet: Story = {
+  render: () => (
+    <div className="flex items-center gap-4">
+      <UsageMeter label="Plan" value={40} tone="quiet" />
+      <UsageMeter label="Plan bar" value={40} variant="bar" tone="quiet" />
+      <UsageMeter label="Near" value={85} variant="bar" tone="warning" />
+      <UsageMeter label="At" value={100} variant="bar" tone="destructive" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const probe = document.createElement("span")
+    probe.className = "bg-muted-foreground text-muted-foreground"
+    document.body.append(probe)
+    const grey = getComputedStyle(probe).backgroundColor
+    const text = getComputedStyle(probe).color
+    probe.remove()
+    const [ring, bar] = canvasElement.querySelectorAll<Element>(
+      "[data-slot=usage-meter-graphic][data-tone=quiet]"
+    )
+    await expect(
+      getComputedStyle(bar!.firstElementChild!).backgroundColor
+    ).toBe(grey)
+    const fill = ring!.querySelectorAll("circle")[1]!
+    await expect(getComputedStyle(fill).stroke).toBe(text)
+  },
+}
+
+/**
  * A bar meter elsewhere in a composer's toolbar (a plan's, at the model's
  * trigger's end): its own size (48px, 32 on a phone) and its tone's
  * fill; the toolbar's own meter's bar still small and grey.
