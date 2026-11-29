@@ -27,7 +27,7 @@ import {
  * be seen.
  */
 const sidebarRow = cn(
-  "text-sidebar-foreground [&>svg]:text-muted-foreground hover:[&>svg]:text-sidebar-foreground data-active:[&>svg]:text-sidebar-foreground",
+  "text-sidebar-foreground select-none [&>svg]:text-muted-foreground hover:[&>svg]:text-sidebar-foreground data-active:[&>svg]:text-sidebar-foreground",
   "data-active:bg-background data-active:shadow-raised dark:data-active:bg-sidebar-accent"
 )
 

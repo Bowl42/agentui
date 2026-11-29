@@ -198,6 +198,18 @@ export const Default: Story = {
     )
     // The current one is a child's.
     await expect(child).toHaveAttribute("aria-current", "page")
+    // Rows, projects' and conversations', are buttons and links: a long
+    // press on one selects no text (no loupe, no handles left).
+    const rows = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-sidebar=menu-button]")
+    )
+    await expect(rows.length).toBeGreaterThan(3)
+    for (const each of rows) {
+      const style = getComputedStyle(each)
+      await expect(
+        style.userSelect || style.getPropertyValue("-webkit-user-select")
+      ).toBe("none")
+    }
     // The app's mark before the time.
     await expect(list.getByLabelText("Waiting on a reply")).toBeVisible()
 
