@@ -2750,7 +2750,8 @@ oldLine?, newLine?, noNewline? }` (`type` context, added or removed;
   `labels.unchanged`).
 - With `lines`, each file longer than that folds in its own block, as
   `CodeBlock`'s `lines`; its @@ lines are not counted, and `labels`
-  takes the fold's words too (`more`, `less`, `lines`, `collapse`).
+  takes the fold's words too (`more`, `less`, `lines`, `words`,
+  `collapse`).
   `AgentTurnChanges` passes `lines` to a single file's diff; a card of
   several files stays as it is. It draws a 1.5px dotted border-colour rule
   before the card, with 16px above and below the rule; callers add no spacing.
@@ -3114,7 +3115,8 @@ steps costs about 7MB and 400 DOM nodes to open, not 300MB and 220,000.
 
 Content cut to `lines` lines (6 by default), fading out, with a row
 under it: "Show all", how many lines and words it has ("38 lines ·
-412 words", `labels.lines(lines, words)`), and the app's `actions`.
+412 words", `labels.lines(lines)` and `labels.words(words)`; where the
+words do not fit on the line, only the lines), and the app's `actions`.
 `user-message` is it in a bubble; use it directly for other long text.
 
 ```tsx
