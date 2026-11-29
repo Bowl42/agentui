@@ -63,3 +63,13 @@ export const Groups: Story = {
     await expect(canvas.getByRole("img").children).toHaveLength(2)
   },
 }
+
+/** A code with its own separators keeps them, not grouped again. */
+export const Separated: Story = {
+  args: { value: "ABCD-1234" },
+  play: async ({ canvas }) => {
+    const code = canvas.getByRole("img")
+    await expect(code.children).toHaveLength(1)
+    await expect(code).toHaveTextContent("ABCD-1234")
+  },
+}

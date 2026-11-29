@@ -71,14 +71,12 @@ export const Default: Story = {
     await expect(more).toHaveAttribute("aria-expanded", "false")
     // To a finger, 44px tall, past its 24px.
     await expect(coarseHitSize(more).height).toBeGreaterThanOrEqual(44)
-    const total = Number(
-      /\d+/.exec(canvas.getByText(/^\d+ lines · \d+ words$/).textContent!)![0]
-    )
+    const length = canvasElement.querySelector("[data-slot=clamp-length]")!
+    await expect(length.textContent).toMatch(/^\d+ lines · \d+ words$/)
+    const total = Number(/\d+/.exec(length.textContent!)![0])
     const cut = content(canvasElement)
     // Its words counted, of all of it, not only those shown.
-    await expect(
-      canvas.getByText(/^\d+ lines · \d+ words$/).textContent
-    ).toMatch(
+    await expect(length.textContent).toMatch(
       new RegExp(
         ` ${
           cut
@@ -287,5 +285,29 @@ export const CutAsItMounts: Story = {
       ).toBeInTheDocument()
     )
     await expect(content(canvasElement).offsetHeight).toBe(120)
+  },
+}
+
+/**
+ * Narrow, its length says its lines alone: the words go whole rather
+ * than cut short ("11 lines · 2…").
+ */
+export const LengthNarrow: Story = {
+  tags: ["!autodocs"],
+  render: () => (
+    <div className="w-40">
+      <Clamp>{words(400)}</Clamp>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const length = await waitFor(() =>
+      canvasElement.querySelector<HTMLElement>("[data-slot=clamp-length]")!
+    )
+    const [lines, words] = Array.from(length.children) as HTMLElement[]
+    await expect(lines!.textContent).toMatch(/^\d+ lines$/)
+    // Its lines whole; its words on a line out of sight.
+    await expect(lines!.scrollWidth).toBe(lines!.clientWidth)
+    await expect(words!.offsetTop).toBeGreaterThan(lines!.offsetTop)
+    await expect(length.getBoundingClientRect().height).toBe(16)
   },
 }

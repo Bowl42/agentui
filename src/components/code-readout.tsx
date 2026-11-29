@@ -6,7 +6,8 @@ import { cn } from "cn"
  * a device's pairing code): large (`text-readout`, 32px on 40px lines),
  * monospaced, its characters in groups (`group`, 4 by default: "ABCD
  * EFGH") apart by a space's width that is not a space, so it is copied
- * and selected whole. Read out character by character to a screen
+ * and selected whole. A code with separators of its own ("ABCD-1234")
+ * keeps them instead. Read out character by character to a screen
  * reader, its `label` first ("Your code").
  */
 function CodeReadout({
@@ -23,8 +24,13 @@ function CodeReadout({
   /** What the code is, for a screen reader: "Your code". */
   label?: string | undefined
 }) {
+  // A code with separators of its own ("ABCD-1234") keeps them, as typed,
+  // and is not grouped again.
+  const separated = /[^\p{L}\p{N}]/u.test(value)
   const groups =
-    group > 0 ? (value.match(new RegExp(`.{1,${group}}`, "gu")) ?? []) : [value]
+    group > 0 && !separated
+      ? (value.match(new RegExp(`.{1,${group}}`, "gu")) ?? [])
+      : [value]
   const spoken = [...value].join(" ")
   return (
     <div
