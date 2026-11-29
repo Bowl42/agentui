@@ -1769,6 +1769,13 @@ export const StreamedBlocks: Story = {
         "[data-slot=code-block-line-content]"
       ))
         line.replaceChildren(line.textContent ?? "")
+      // Whether a code block is past its fold is measured once laid out.
+      for (const block of copy.querySelectorAll(
+        "[data-slot=markdown-code-block]"
+      )) {
+        block.removeAttribute("data-fold")
+        block.removeAttribute("style")
+      }
       return copy.innerHTML.replace(/_r_[\w]+_/g, "id")
     }
     let seen = -1
