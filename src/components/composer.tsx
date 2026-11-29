@@ -802,6 +802,12 @@ type ComposerContextValue = {
   /** Whether it is on one line (`oneLine`): add, the text, send or the mic. */
   line: boolean
   /**
+   * Whether it is compact (`oneLine`): on one line, or in use, two rows;
+   * its tools in the add button's sheet but those pinned, the mic at the
+   * end in send's place while there is nothing to send.
+   */
+  compact: boolean
+  /**
    * Whether there is something the end of the line acts on: text or
    * chips to send, a turn to stop, a message being edited. Else, on one
    * line, the mic stands there in place of send.
@@ -2167,13 +2173,87 @@ type ComposerProps = Omit<
    */
   popups?: "composer" | "trigger"
   /**
-   * On one line: add, the text and, at its end, send, the mic while
-   * there is nothing to send, or stop while a turn runs; the toolbar's
-   * tools in a sheet the add button opens, a row each. The text grows up
-   * from one line as it does. By default, where the composer is under
-   * 28rem wide, as on a phone; `true` or `false` always or never.
+   * Compact: at rest, one line: add, the text and, at its end, the mic
+   * (stop while a turn runs); in use (its editor focused, or text in
+   * it), two rows: the text, then add, the tools pinned
+   * (`ComposerPinned`) and send. The toolbar's other tools in a sheet
+   * the add button opens, a row each. By default, where the composer is
+   * under 28rem wide, as on a phone; `true` or `false` always or never.
    */
   oneLine?: boolean
+}
+
+/**
+ * Whether a compact composer is in use: from its editor's focus until
+ * it is left, the focus gone from it (to another control, or to none, as
+ * an on-screen keyboard's Done does) or a press outside it, while no
+ * popup opened from it (a trigger expanded) is open and no press is in
+ * it. A popup that closes leaves it in use. Checked a moment after, so
+ * a tap on a tool of its second row opens that tool before the row
+ * would go.
+ */
+function useInUse(
+  compact: boolean,
+  group: React.RefObject<HTMLDivElement | null>
+) {
+  const [editor] = useLexicalComposerContext()
+  const [inUse, setInUse] = React.useState(false)
+  React.useEffect(() => {
+    const form = group.current?.parentElement
+    if (!compact || !form) return
+    let pressed = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const open = () =>
+      !!form.querySelector("[aria-expanded=true], [data-popup-open]")
+    const check = () => {
+      clearTimeout(timer)
+      timer = setTimeout(
+        () =>
+          setInUse(
+            (was) =>
+              was &&
+              (pressed || open() || form.contains(document.activeElement))
+          ),
+        150
+      )
+    }
+    const focusIn = (event: FocusEvent) => {
+      const root = editor.getRootElement()
+      if (root && event.target instanceof Node && root.contains(event.target))
+        setInUse(true)
+    }
+    const down = (event: PointerEvent) => {
+      if (event.target instanceof Node && form.contains(event.target))
+        pressed = true
+      // Outside it, no popup of its open: left.
+      else if (!open()) check()
+    }
+    const up = () => {
+      if (!pressed) return
+      pressed = false
+      check()
+    }
+    const root = editor.getRootElement()
+    // Focused already, as it turns compact.
+    if (root?.contains(document.activeElement))
+      queueMicrotask(() => setInUse(true))
+    form.addEventListener("focusin", focusIn)
+    form.addEventListener("focusout", check)
+    document.addEventListener("pointerdown", down, true)
+    window.addEventListener("pointerup", up)
+    window.addEventListener("pointercancel", up)
+    return () => {
+      clearTimeout(timer)
+      // Compact again later, from rest.
+      setInUse(false)
+      form.removeEventListener("focusin", focusIn)
+      form.removeEventListener("focusout", check)
+      document.removeEventListener("pointerdown", down, true)
+      window.removeEventListener("pointerup", up)
+      window.removeEventListener("pointercancel", up)
+    }
+  }, [compact, editor, group])
+  return compact && inUse
 }
 
 function Composer(props: ComposerProps) {
@@ -3084,9 +3164,15 @@ function ComposerForm({
     editor.focus()
   }
 
-  // On one line where it has a toolbar to fold, and not while expanded
-  // or recording, which take the toolbar's row and the editor's place.
-  const line = (oneLine ?? narrow) && toolbars > 0 && !expanded && !inBox(voice)
+  // Compact where it has a toolbar to fold, and not while expanded or
+  // recording, which take the toolbar's row and the editor's place: its
+  // tools in the add button's sheet but those pinned (`ComposerPinned`).
+  // On one line at rest; in use (its editor focused, or text in it), two
+  // rows: the text, then add, the pinned tools and send.
+  const compact =
+    (oneLine ?? narrow) && toolbars > 0 && !expanded && !inBox(voice)
+  const inUse = useInUse(compact, group)
+  const line = compact && !inUse && isEmpty(value) && editing === false
   const context: ComposerContextValue = {
     status,
     followUp,
@@ -3146,6 +3232,7 @@ function ComposerForm({
     suggesting: suggesting > 0,
     suggest: (open) => setSuggesting((count) => count + (open ? 1 : -1)),
     line,
+    compact,
     sendable: !isEmpty(value) || status !== "ready" || editing !== false,
     voices,
     addVoice,
@@ -3162,6 +3249,7 @@ function ComposerForm({
         data-expanded={expanded ? "" : undefined}
         data-editing={editing ? "" : undefined}
         data-one-line={line ? "" : undefined}
+        data-two-rows={compact && !line ? "" : undefined}
         className={cn("w-full", className)}
         onSubmit={handleSubmit}
         onPasteCapture={handlePaste}
@@ -5795,7 +5883,9 @@ const isEmpty = (value: ComposerValue) =>
   !value.some((part) => typeof part !== "string" || part.trim() !== "")
 
 /** What a toolbar cuts short when its tools do not fit: a picker's value. */
-const cutShort = "[data-slot=composer-select-value]"
+// A picker's value, or the model's provider before it (`showGroup`).
+const cutShort =
+  "[data-slot=composer-select-value], [data-slot=model-picker-group]"
 
 /**
  * How far a toolbar folds its `ComposerOptionsFold` tools, past what
@@ -5881,17 +5971,21 @@ function ComposerToolbar({
   const voice = composer.voice
   const toolbar = React.useRef<HTMLDivElement>(null)
   const fold = useToolbarFold(toolbar)
-  const { line, addToolbar, labels } = composer
+  const { line, compact, addToolbar, labels } = composer
+  // Compact and in use: two rows, the text over add, the pinned tools
+  // and send.
+  const rows = compact && !line
   React.useEffect(addToolbar, [addToolbar])
-  // On one line, its tools out of sight but mounted, each a row of the
-  // sheet the add button opens, rendered there while it is open.
+  // Compact, its tools out of sight but mounted (those pinned in sight
+  // on its second row), each a row of the sheet the add button opens,
+  // rendered there while it is open.
   const [sheetOpen, setSheetOpen] = React.useState(false)
   const [body, setBody] = React.useState<HTMLElement | null>(null)
   const sheet = React.useMemo(
-    () => (line ? { body, close: () => setSheetOpen(false) } : null),
-    [line, body]
+    () => (compact ? { body, close: () => setSheetOpen(false) } : null),
+    [compact, body]
   )
-  if (!line && sheetOpen) setSheetOpen(false)
+  if (!compact && sheetOpen) setSheetOpen(false)
   return (
     <div
       ref={toolbar}
@@ -5899,6 +5993,7 @@ function ComposerToolbar({
       data-slot="composer-toolbar"
       data-folded={fold > 0 ? fold : undefined}
       data-one-line={line || undefined}
+      data-two-rows={rows || undefined}
       className={cn(
         "group/composer-toolbar @container/composer-toolbar order-last flex h-11 w-full min-w-0 shrink-0 cursor-text items-center gap-0.5 pe-2 max-sm:h-12 max-sm:gap-0",
         // grid: track (its first button's glyph on the composer's leading
@@ -5907,7 +6002,12 @@ function ComposerToolbar({
         "ps-[calc(var(--composer-lead)-(--spacing(1.5)))] max-sm:ps-[calc(var(--composer-lead)-(--spacing(3)))]",
         // A usage meter in it: a quiet button, its bar small; under 32rem
         // of toolbar, only the bar.
-        "[&_[data-slot=usage-meter-breakdown]]:gap-1 [&_[data-slot=usage-meter-breakdown]]:px-2 [&_[data-slot=usage-meter-breakdown]]:text-xs [&_[data-slot=usage-meter-breakdown]]:font-normal [&_[data-slot=usage-meter-breakdown]]:text-subtle-foreground [&_[data-slot=usage-meter-breakdown]]:hover:text-foreground [&_[data-slot=usage-meter-breakdown]]:aria-expanded:text-foreground @max-lg/composer-toolbar:[&_[data-slot=usage-meter-value]:not([data-compact]_*)]:hidden",
+        "[&_[data-slot=usage-meter-breakdown]]:gap-1 [&_[data-slot=usage-meter-breakdown]]:px-2 [&_[data-slot=usage-meter-breakdown]]:text-xs [&_[data-slot=usage-meter-breakdown]]:font-normal [&_[data-slot=usage-meter-breakdown]]:text-subtle-foreground [&_[data-slot=usage-meter-breakdown]]:hover:text-foreground [&_[data-slot=usage-meter-breakdown]]:aria-expanded:text-foreground",
+        // Its number goes first: under 32rem of toolbar; on two rows,
+        // only where the tools do not fit (a picker's value cut short).
+        rows
+          ? "data-folded:[&_[data-slot=usage-meter-value]]:hidden"
+          : "@max-lg/composer-toolbar:[&_[data-slot=usage-meter-value]:not([data-compact]_*)]:hidden",
         // grid: mark (the meter's bar)
         "[&_[data-slot=usage-meter-graphic][data-variant=bar]]:h-1 [&_[data-slot=usage-meter-graphic][data-variant=bar]]:w-5.5 [&_[data-slot=usage-meter-graphic][data-variant=bar]]:bg-muted [&_[data-slot=usage-meter-graphic][data-variant=bar]]:ring-1 [&_[data-slot=usage-meter-graphic][data-variant=bar]]:ring-border [&_[data-slot=usage-meter-graphic][data-variant=bar]]:ring-inset [&_[data-slot=usage-meter-graphic][data-variant=bar]>span]:bg-muted-foreground",
         className,
@@ -5920,7 +6020,7 @@ function ComposerToolbar({
       }}
       {...props}
     >
-      {line ? (
+      {compact ? (
         <Drawer open={sheetOpen} onOpenChange={setSheetOpen} showSwipeHandle>
           <DrawerTrigger
             render={
@@ -5932,7 +6032,10 @@ function ComposerToolbar({
                 disabled={composer.disabled}
                 // grid: track (its glyph where the text would start, 16px
                 // in; centred in the line's 44px, 48 on a phone)
-                className="order-1 my-2 ms-2 transition-colors max-sm:my-1 max-sm:ms-1"
+                className={cn(
+                  "transition-colors",
+                  line && "order-1 my-2 ms-2 max-sm:my-1 max-sm:ms-1"
+                )}
               />
             }
           >
@@ -5963,8 +6066,10 @@ function ComposerToolbar({
           data-slot="composer-toolbar-tools"
           className={cn(
             inBox(voice) ? "hidden" : "contents",
-            // On one line, only the mic and send in sight.
-            line && "[&>*:not([data-line-keep])]:hidden"
+            // On one line, only the mic and send in sight; on two rows,
+            // the pinned tools too.
+            line && "[&>*:not([data-line-keep])]:hidden",
+            rows && "[&>*:not([data-line-keep],[data-pinned])]:hidden"
           )}
         >
           {children}
@@ -6128,6 +6233,7 @@ function ComposerOptionsFold({
   children: React.ReactNode
 }) {
   const inPlace = compact || keep
+  const pinned = React.useContext(PinnedContext)
   // On one line, its rows together in the add button's sheet, where an
   // options sheet's rows (`ComposerOptionsItem`) stand for them instead.
   const sheet = React.useContext(InputGroupSheetContext)
@@ -6144,11 +6250,16 @@ function ComposerOptionsFold({
       data-keep={keep || undefined}
       className={cn(
         "contents",
-        inPlace
-          ? // Its value goes; the rest stays, a little closer in.
-            "group-data-folded/composer-toolbar:[&_[data-slot=composer-select-trigger]]:px-1 group-data-folded/composer-toolbar:[&_[data-slot=composer-select-value]]:hidden @max-sm/composer-toolbar:[&_[data-slot=composer-select-value]]:hidden group-data-folded/composer-toolbar:[&_[data-slot=usage-meter-breakdown]]:gap-1 group-data-folded/composer-toolbar:[&_[data-slot=usage-meter-breakdown]]:px-1"
-          : "group-data-folded/composer-toolbar:hidden @max-sm/composer-toolbar:hidden",
-        inPlace && !keep && "group-data-[folded=2]/composer-toolbar:hidden"
+        pinned
+          ? null
+          : inPlace
+            ? // Its value goes; the rest stays, a little closer in.
+              "group-data-folded/composer-toolbar:[&_[data-slot=composer-select-trigger]]:px-1 group-data-folded/composer-toolbar:[&_[data-slot=composer-select-value]]:hidden @max-sm/composer-toolbar:[&_[data-slot=composer-select-value]]:hidden group-data-folded/composer-toolbar:[&_[data-slot=usage-meter-breakdown]]:gap-1 group-data-folded/composer-toolbar:[&_[data-slot=usage-meter-breakdown]]:px-1"
+            : "group-data-folded/composer-toolbar:hidden @max-sm/composer-toolbar:hidden",
+        !pinned &&
+          inPlace &&
+          !keep &&
+          "group-data-[folded=2]/composer-toolbar:hidden"
       )}
     >
       {sheet?.body
@@ -6165,6 +6276,32 @@ function ComposerOptionsFold({
     </div>
   )
 }
+
+/**
+ * A tool of the toolbar that a compact composer (`oneLine`) keeps in
+ * sight while it is in use, on its second row after add, rather than in
+ * the add button's sheet: e.g. the model picker and a usage meter. At
+ * rest, on one line, it is a row of the sheet as the others are. Its
+ * children as they are, in the toolbar's order; wide, nothing changes.
+ */
+function ComposerPinned({ children }: { children: React.ReactNode }) {
+  const composer = useComposer()
+  const sheet = React.useContext(InputGroupSheetContext)
+  // On two rows, in sight: a `ComposerOptionsFold` in it folds nothing.
+  const rows = composer.compact && !composer.line
+  return (
+    <div data-slot="composer-pinned" data-pinned="" className="contents">
+      <PinnedContext value={rows}>
+        <InputGroupSheetContext value={composer.line ? sheet : null}>
+          {children}
+        </InputGroupSheetContext>
+      </PinnedContext>
+    </div>
+  )
+}
+
+/** In a `ComposerPinned` on a compact composer's second row. */
+const PinnedContext = React.createContext(false)
 
 /** Picks files, from `ComposerAttach`'s menu. */
 const AttachContext = React.createContext<(() => void) | null>(null)
@@ -6455,7 +6592,7 @@ function ComposerSubmit({
   return (
     <div
       data-slot="composer-submit-group"
-      data-line-keep={line || undefined}
+      data-line-keep={composer.compact || undefined}
       // The toolbar's gaps between them, as when they were its own. Never
       // narrower than its buttons: the tools before it give way.
       className={cn(
@@ -6465,7 +6602,10 @@ function ComposerSubmit({
         // as from its top and foot.
         line &&
           "order-3 ms-0 h-11 shrink-0 pe-[calc((--spacing(11)-(--spacing(8)))/2)] max-sm:h-12 max-sm:pe-[calc((--spacing(12)-(--spacing(9)))/2)]",
-        line && !composer.sendable && composer.voices > 0 && "hidden"
+        composer.compact &&
+          !composer.sendable &&
+          composer.voices > 0 &&
+          "hidden"
       )}
     >
       {reason && unavailable ? (
@@ -6476,7 +6616,7 @@ function ComposerSubmit({
           // Cut short past 192px.
           className={cn(
             "me-2 max-w-48 min-w-0 truncate text-xs text-subtle-foreground @max-xl/composer-toolbar:hidden",
-            line && "hidden"
+            composer.compact && "hidden"
           )}
         >
           {reason}
@@ -6860,10 +7000,11 @@ function ComposerVoice({
   // On one line, at its end while there is nothing to send, centred in
   // the line's 44px (48 on a phone); send there once there is.
   const line =
-    composer.line &&
+    composer.compact &&
     cn(
       // Its colours change as ever; its place does not glide.
-      "order-3 my-2 me-2 transition-colors max-sm:my-1 max-sm:me-1",
+      composer.line &&
+        "order-3 my-2 me-2 transition-colors max-sm:my-1 max-sm:me-1",
       composer.sendable && "hidden"
     )
   // Asked to start, not started or refused yet (the browser may ask for
@@ -7676,7 +7817,7 @@ function ComposerVoice({
           start(false)
       }}
       onContextMenu={(event) => event.preventDefault()}
-      data-line-keep={(composer.line && !inputs?.length) || undefined}
+      data-line-keep={(composer.compact && !inputs?.length) || undefined}
       className={cn(
         "touch-none select-none data-ready:text-foreground data-starting:text-foreground",
         !inputs?.length && className,
@@ -7750,7 +7891,7 @@ function ComposerVoice({
       <ButtonGroup
         ref={group}
         data-slot="composer-voice-group"
-        data-line-keep={composer.line || undefined}
+        data-line-keep={composer.compact || undefined}
         className={cn(
           "rounded-lg has-aria-expanded:bg-muted has-aria-expanded:text-foreground dark:has-aria-expanded:bg-muted/50",
           className,
@@ -8826,6 +8967,7 @@ export {
   ComposerHistoryHint,
   ComposerOptions,
   ComposerOptionsFold,
+  ComposerPinned,
   ComposerOptionsItem,
   ComposerShelf,
   ComposerShelfBar,

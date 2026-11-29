@@ -1796,9 +1796,7 @@ Under 28rem (a phone, any phone's width, or a composer as narrow beside
 a panel) the composer is one line: `+`, the text and, at its end, the
 mic while there is nothing to send, send once there is text or a chip,
 stop while a turn runs (with a follow-up typed, stop and send). It is as
-tall as the toolbar's row (48px on a phone, 44 on a desktop), a pill;
-the text starts at one line and grows up from it to eight, `+` and send
-at its foot, then scrolls. Files in a row (`ComposerAttachments`), a
+tall as the toolbar's row (48px on a phone, 44 on a desktop), a pill. Files in a row (`ComposerAttachments`), a
 shelf and the editing bar sit over it as over the toolbar; expanded, or
 recording from the mic, it is the two rows it is wider. `oneLine` on
 `Composer` makes it so (`true`) or not (`false`) whatever its width.
@@ -1820,7 +1818,46 @@ sight, and `+` opens a sheet of them, a row each, in their order:
 
 What is none of these (a usage meter, the history's hint, an app's own
 button) is not in the line: give it a `ComposerOptionsItem`, as on a
-phone's toolbar. Pressed, a row closes the sheet before what it opens.
+phone's toolbar, or pin it (below). Pressed, a row closes the sheet
+before what it opens.
+
+**In use, two rows.** One line is the composer at rest: its editor not
+focused and nothing in it. Once its editor is focused, or while it
+holds text or a chip (the keyboard down too), it is two rows: the text,
+over `+` at the start, the tools the app pins, and at the end send (the
+mic while it is empty, stop while a turn runs). It goes back to one
+line only empty and left: the focus gone from it (to another control,
+or none, as the on-screen keyboard's Done does) or a tap outside it,
+while no popup opened from it is open. A popup closing, or a tap on a
+tool of its second row, keeps it two rows.
+
+An app pins a tool by wrapping it in `ComposerPinned`, in the
+toolbar's order; the tools not pinned stay rows of the sheet. At rest a
+pinned tool is a row of the sheet like the others (the sheet is then
+the only way to it); wide, `ComposerPinned` changes nothing. A
+`ComposerOptionsFold` in it folds nothing on the second row.
+
+```tsx
+<ComposerToolbar>
+  <ComposerAttach>…</ComposerAttach>
+  <ComposerModePicker … />
+  <ComposerPinned>
+    <ModelPicker showGroup … />
+  </ComposerPinned>
+  <ComposerPinned>
+    <ComposerOptionsFold keep>
+      <UsageMeterBreakdown className="ms-auto" …>38%</UsageMeterBreakdown>
+    </ComposerOptionsFold>
+  </ComposerPinned>
+  <ComposerVoice … />
+  <ComposerSubmit />
+</ComposerToolbar>
+```
+
+On the second row a usage meter keeps its number while the tools fit,
+and drops it first where they do not: before a picker's value, or
+`ModelPicker`'s provider (`showGroup`), is cut short. At 390px "Provider
+· Model" and the meter fit in full.
 
 #### Voice input
 

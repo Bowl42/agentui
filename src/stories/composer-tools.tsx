@@ -20,6 +20,7 @@ import {
   ComposerHistoryHint,
   ComposerOptions,
   ComposerOptionsFold,
+  ComposerPinned,
   ComposerOptionsItem,
   ComposerSubmit,
   ComposerToolbar,
@@ -141,6 +142,7 @@ function FullToolbar({
   options = false,
   extra,
   compact = false,
+  pinned = false,
 }: {
   /** Why it cannot send, before the send button. */
   reason?: string | undefined
@@ -158,6 +160,11 @@ function FullToolbar({
    * permissions as their icon, the meter (kept) as its bar and number.
    */
   compact?: boolean
+  /**
+   * Whether a compact composer keeps the model (its provider named) and
+   * the meter on its second row in use (`ComposerPinned`).
+   */
+  pinned?: boolean
 }) {
   const [mode, setMode] = React.useState("ask")
   const [model, setModel] = React.useState("opus-5.5")
@@ -171,6 +178,7 @@ function FullToolbar({
       setOpen((current) => (next ? name : current === name ? null : current)),
   })
   const Fold = options ? ComposerOptionsFold : React.Fragment
+  const Pin = pinned ? ComposerPinned : React.Fragment
   const modeFold = compact ? { compact: true } : {}
   const meterFold = compact ? { keep: true } : {}
   const meter =
@@ -239,23 +247,28 @@ function FullToolbar({
           {...opener("mode")}
         />
       </Fold>
-      <ModelPicker
-        {...opener("model")}
-        shortcut="⌘M"
-        onManage={() => {}}
-        groups={toolbarModels}
-        recent={["opus-5.5", "sonnet-5.5", "deepseek-v4"]}
-        value={model}
-        onValueChange={(id) => {
-          setModel(id)
-          setEffort(null)
-        }}
-        effort={effort}
-        onEffortChange={setEffort}
-      />
+      <Pin>
+        <ModelPicker
+          {...opener("model")}
+          showGroup={pinned}
+          shortcut="⌘M"
+          onManage={() => {}}
+          groups={toolbarModels}
+          recent={["opus-5.5", "sonnet-5.5", "deepseek-v4"]}
+          value={model}
+          onValueChange={(id) => {
+            setModel(id)
+            setEffort(null)
+          }}
+          effort={effort}
+          onEffortChange={setEffort}
+        />
+      </Pin>
       {extra}
       <ComposerHistoryHint />
-      <Fold {...meterFold}>{meter}</Fold>
+      <Pin>
+        <Fold {...meterFold}>{meter}</Fold>
+      </Pin>
       {options ? (
         <ComposerOptions className="ms-auto" {...opener("options")}>
           <ComposerOptionsItem

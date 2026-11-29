@@ -20,6 +20,8 @@ import { FullToolbar } from "@/stories/composer-tools"
 import { windowOf } from "@/stories/phone"
 import { rendered } from "@/stories/wait"
 
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
 // The composer on one line, as on a phone: add, the text and, at its
 // end, the mic, send or stop; the toolbar's tools in the add button's
 // sheet, a row each. One composition for both: the same toolbar as the
@@ -113,7 +115,7 @@ function Demo({
         />
         {row ? <ComposerAttachments placement="row" /> : null}
         <ComposerEditor aria-label="Message" placeholder="Ask anything" />
-        <FullToolbar options={options} />
+        <FullToolbar options={options} pinned />
       </Composer>
     </div>
   )
@@ -225,37 +227,177 @@ export const Running: Story = {
   },
 }
 
+/** The second row's parts, in sight, in order, and the toolbar. */
+function secondRow(canvas: ReturnType<typeof within>) {
+  const toolbar = document.querySelector<HTMLElement>(
+    "[data-slot=composer-toolbar]"
+  )!
+  return {
+    toolbar,
+    add: canvas.getByRole("button", { name: "Add and settings" }),
+    model: canvas.getByRole("button", { name: /^Model/ }),
+    meter: toolbar.querySelector<HTMLElement>(
+      "[data-slot=usage-meter-breakdown]"
+    )!,
+  }
+}
+
+/** The model's name and the meter's number: in full, or gone. */
+function shown(toolbar: HTMLElement) {
+  const trigger = within(toolbar).getByRole("button", { name: /^Model/ })
+  const parts = Array.from(
+    trigger.querySelectorAll<HTMLElement>(
+      "[data-slot=model-picker-group], [data-slot=composer-select-value]"
+    )
+  )
+  const number = toolbar.querySelector<HTMLElement>(
+    "[data-slot=usage-meter-value]"
+  )!
+  return {
+    model: parts.map((part) => part.textContent).join(""),
+    cut: parts.some((part) => part.scrollWidth > part.clientWidth + 1),
+    number: number.checkVisibility(),
+  }
+}
+
 /**
- * Lines added, the text grows up from one line, add and send at its
- * foot; up to eight, then it scrolls. Cleared, one line again.
+ * In use (its editor focused, or text in it), two rows: the text, then
+ * add at the start, the pinned tools (the model, its provider named;
+ * the meter, its number), and at the end the mic while it is empty,
+ * send once there is text. The tools not pinned stay in the sheet.
+ * Lines added, the text grows, up to eight, then it scrolls. Back on
+ * one line only empty and left.
  */
-export const Grows: Story = {
+export const TwoRows: Story = {
   ...windowOf("Phone 390", 390, 844),
-  play: async ({ canvas, canvasElement }) => {
+  play: async (context) => {
+    const { canvas, canvasElement } = context
+    await oneRow(context)
     const box = group(canvasElement)
     const editor = canvas.getByRole("textbox", { name: "Message" })
     await userEvent.click(editor)
+    // The text's row, 40px, as the wide composer's, and the toolbar's 48.
+    await waitFor(() => expect(height(box)).toBe(88))
+    const { toolbar, add, model, meter } = secondRow(canvas)
+    const mic = canvas.getByRole("button", { name: "Voice input" })
+    await expect(toolbar.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      Math.floor(editor.getBoundingClientRect().bottom)
+    )
+    for (const each of [add, model, meter, mic])
+      await expect(each).toBeVisible()
+    // In order: add, the model, the meter, the mic at the end.
+    const lefts = [add, model, meter, mic].map(
+      (each) => each.getBoundingClientRect().left
+    )
+    await expect([...lefts].sort((x, y) => x - y)).toEqual(lefts)
+    await expect(
+      Math.round(
+        box.getBoundingClientRect().right - mic.getBoundingClientRect().right
+      )
+    ).toBeLessThanOrEqual(12)
+    // At 390px, the provider and the model in full, the meter's number too.
+    await expect(shown(toolbar)).toEqual({
+      model: expect.stringContaining(" · "),
+      cut: false,
+      number: true,
+    })
+    // The rest in the sheet.
+    await expect(
+      canvas.queryByRole("button", { name: /^Permissions/ })
+    ).toBeNull()
+    await expect(canvas.queryByRole("button", { name: "Send" })).toBeNull()
+
     await userEvent.keyboard(
       "one{Shift>}{Enter}{/Shift}two{Shift>}{Enter}{/Shift}three"
     )
     await rendered()
-    // Three lines of 24px.
-    await expect(height(box)).toBe(48 + 48)
-    const add = canvas.getByRole("button", { name: "Add and settings" })
-    const send = canvas.getByRole("button", { name: "Send" })
-    const foot = box.getBoundingClientRect().bottom
-    await expect(Math.round(foot - add.getBoundingClientRect().bottom)).toBe(4)
-    await expect(Math.round(foot - send.getBoundingClientRect().bottom)).toBe(6)
+    await expect(canvas.getByRole("button", { name: "Send" })).toBeVisible()
+    await expect(
+      canvas.queryByRole("button", { name: "Voice input" })
+    ).toBeNull()
     for (let line = 0; line < 9; line++)
       await userEvent.keyboard("{Shift>}{Enter}{/Shift}more")
     await rendered()
-    // Eight lines, then it scrolls.
-    await expect(height(box)).toBe(8 * 24 + 24)
     await expect(editor.scrollHeight).toBeGreaterThan(editor.clientHeight)
+    // Text in it, left: still two rows.
+    editor.blur()
+    await wait(300)
+    await expect(height(box)).toBeGreaterThan(88)
+    // Cleared, focused: two rows.
+    await userEvent.click(editor)
     await userEvent.keyboard("{Control>}a{/Control}{Backspace}")
     await userEvent.keyboard("{Meta>}a{/Meta}{Backspace}")
     await rendered()
+    await waitFor(() => expect(height(box)).toBe(88))
+    // Empty and left: one line.
+    editor.blur()
     await waitFor(() => expect(height(box)).toBe(48))
+  },
+}
+
+/**
+ * A pinned tool tapped while empty: the row stays for it, its picker
+ * opens (a page on a touch screen, a sheet or popup else); closed, two
+ * rows still. A tap outside it, empty, one line again.
+ */
+export const TwoRowsPicker: Story = {
+  ...windowOf("Phone 390", 390, 844),
+  play: async ({ canvas, canvasElement }) => {
+    const box = group(canvasElement)
+    await userEvent.click(canvas.getByRole("textbox", { name: "Message" }))
+    await waitFor(() => expect(height(box)).toBe(88))
+    await userEvent.click(canvas.getByRole("button", { name: /^Model/ }))
+    const list = await screen.findByRole("listbox", { name: "Model" })
+    await waitFor(() => expect(list).toBeVisible())
+    await wait(300)
+    await expect(height(box)).toBe(88)
+    await userEvent.keyboard("{Escape}")
+    await waitFor(() =>
+      expect(screen.queryByRole("listbox", { name: "Model" })).toBeNull()
+    )
+    await wait(300)
+    await expect(height(box)).toBe(88)
+    // A tap outside it, empty: one line.
+    await userEvent.click(canvas.getByRole("list", { name: "Sent" }))
+    await waitFor(() => expect(height(box)).toBe(48))
+  },
+}
+
+/**
+ * Narrower, the meter gives way first: its number goes before the
+ * model's provider or name is cut short. At 360px both still fit, in
+ * full (the number too where the fonts are narrow enough).
+ */
+export const TwoRowsNarrow: Story = {
+  ...windowOf("Phone 360", 360, 740),
+  play: async ({ canvas, canvasElement }) => {
+    const box = group(canvasElement)
+    await userEvent.click(canvas.getByRole("textbox", { name: "Message" }))
+    await waitFor(() => expect(height(box)).toBe(88))
+    const { toolbar, meter } = secondRow(canvas)
+    await waitFor(() =>
+      expect(shown(toolbar)).toMatchObject({
+        model: expect.stringContaining(" · "),
+        cut: false,
+      })
+    )
+    await expect(meter).toBeVisible()
+  },
+}
+
+/** At 320px, cut short only once the meter's number is gone. */
+export const TwoRows320: Story = {
+  ...windowOf("Phone 320", 320, 640),
+  tags: ["!autodocs"],
+  play: async ({ canvas, canvasElement }) => {
+    const box = group(canvasElement)
+    await userEvent.click(canvas.getByRole("textbox", { name: "Message" }))
+    await waitFor(() => expect(height(box)).toBe(88))
+    const { toolbar, meter } = secondRow(canvas)
+    await wait(300)
+    const now = shown(toolbar)
+    await expect(now.cut && now.number).toBe(false)
+    await expect(meter).toBeVisible()
   },
 }
 
@@ -284,7 +426,7 @@ export const Sheet: Story = {
         "Insert a snippet",
         "Use a secret",
         "Run a command",
-        expect.stringMatching(/^ModelOpus 5\.5/),
+        expect.stringMatching(/^Model.*Opus 5\.5/),
         "PermissionsAsk first",
         "ThinkingHigh",
         "Context76k of 200k",
