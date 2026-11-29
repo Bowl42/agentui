@@ -932,8 +932,8 @@ export const Phone: Story = {
     const row = within(shelf).getByRole("button", {
       name: "Also bump the changelog date +2",
     })
-    // 36px over the composer, 9px in from its sides: the shelf's inset
-    // and its edge.
+    // 36px over the composer, 17px in from its sides: the shelf's inset
+    // over a composer on one line (clear of its round ends) and its edge.
     const composer = canvasElement
       .querySelector("[data-slot=composer] [data-slot=input-group]")!
       .getBoundingClientRect()
@@ -942,7 +942,7 @@ export const Phone: Story = {
     await expect([
       box.left - composer.left,
       composer.right - box.right,
-    ]).toEqual([9, 9])
+    ]).toEqual([17, 17])
 
     await userEvent.click(row)
     const dialog = await screen.findByRole("dialog", { name: "Queue" })
