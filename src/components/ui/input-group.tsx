@@ -197,12 +197,32 @@ function inputGroupPopupOffset(
 // for it.
 function inputGroupPopupAnchor(trigger: Element | null) {
   if (!trigger || trigger.getClientRects().length > 0) return trigger
+  const folds = trigger
+    .closest("[data-slot=input-group]")
+    ?.querySelectorAll("[data-input-group-fold]")
   return (
+    Array.from(folds ?? []).find((fold) => fold.getClientRects().length > 0) ??
     trigger
-      .closest("[data-slot=input-group]")
-      ?.querySelector("[data-input-group-fold]") ?? trigger
   )
 }
+
+// agentui: a group folded to one line, as a composer on a phone: its
+// tools out of sight in the line, each drawn as a row of the sheet that
+// its add button opens. Where they render their rows (`body`, while the
+// sheet is open), and what closes it, as a row opens what it stands for.
+type InputGroupSheet = {
+  body: HTMLElement | null
+  close: () => void
+}
+
+const InputGroupSheetContext = React.createContext<InputGroupSheet | null>(
+  null
+)
+
+// agentui: the look of such a row: 52px, an icon in grey, its words, its
+// value at its end in grey.
+const inputGroupSheetRow =
+  "flex h-13 w-full items-center gap-3 border-t px-4 text-start text-md outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0 [&>svg]:size-5 [&>svg]:text-muted-foreground"
 
 // agentui: for a popup aligned to its trigger's end (`align="end"`), the
 // `alignOffset` that ends it where the group's end column starts, the
@@ -221,6 +241,9 @@ function inputGroupPopupEndOffset(trigger: Element | null) {
 }
 
 export {
+  InputGroupSheetContext,
+  inputGroupSheetRow,
+  type InputGroupSheet,
   inputGroupPopupAnchor,
   inputGroupPopupEndOffset,
   inputGroupPopupOffset,

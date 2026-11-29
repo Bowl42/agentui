@@ -1323,17 +1323,15 @@ export const Phone: Story = {
       getComputedStyle(canvas.getByText(/^Can you make the build faster/))
         .fontSize
     ).toBe("16px")
-    // Its toolbar: add, the model, options (permissions and the context
-    // folded into its sheet), voice and send.
-    const toolbar = canvas
-      .getByRole("button", { name: "Options" })
-      .closest<HTMLElement>("[data-slot=composer-toolbar]")!
+    // The composer on one line: add (its tools in its sheet), the text
+    // and the mic.
     await expect(
-      within(toolbar).getByRole("button", { name: "Options" })
+      canvas.getByRole("button", { name: "Add and settings" })
     ).toBeVisible()
     await expect(
-      toolbar.querySelector("[data-slot=composer-options-fold]")
-    ).not.toBeVisible()
+      canvas.getByRole("button", { name: "Voice input" })
+    ).toBeVisible()
+    await expect(canvas.queryByRole("button", { name: "Options" })).toBeNull()
   },
 }
 

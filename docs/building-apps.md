@@ -1741,6 +1741,37 @@ stays as it is.
   over the text if need be); a list of suggestions opens under its trigger, and the
   send button is grey while it is open (Enter takes a suggestion).
 
+#### One line
+
+Under 28rem (a phone, any phone's width, or a composer as narrow beside
+a panel) the composer is one line: `+`, the text and, at its end, the
+mic while there is nothing to send, send once there is text or a chip,
+stop while a turn runs (with a follow-up typed, stop and send). It is as
+tall as the toolbar's row (48px on a phone, 44 on a desktop), a pill;
+the text starts at one line and grows up from it to eight, `+` and send
+at its foot, then scrolls. Files in a row (`ComposerAttachments`), a
+shelf and the editing bar sit over it as over the toolbar; expanded, or
+recording from the mic, it is the two rows it is wider. `oneLine` on
+`Composer` makes it so (`true`) or not (`false`) whatever its width.
+
+The toolbar is the same composition: its tools stay mounted, out of
+sight, and `+` opens a sheet of them, a row each, in their order:
+
+- `ComposerAttach`'s items (`ComposerAttachItem`, `ComposerAttachFiles`),
+  without their shortcuts; alone, a row that picks files;
+- a picker (`ComposerSelect`, `ComposerModePicker`, `ModelPicker`): its
+  title and its choice; the row opens its list from `+`, as a sheet on a
+  phone;
+- a `ComposerOptionButton`: its icon and words, pressed as the button;
+- `ComposerOptions`' rows (`ComposerOptionsItem`) in the sheet itself,
+  standing for the tools in `ComposerOptionsFold`s, which are then not
+  rows of their own; without a `ComposerOptions`, the pickers in folds
+  are rows too.
+
+What is none of these (a usage meter, the history's hint, an app's own
+button) is not in the line: give it a `ComposerOptionsItem`, as on a
+phone's toolbar. Pressed, a row closes the sheet before what it opens.
+
 #### Voice input
 
 `ComposerVoice` is the toolbar's mic. The app records (`onStart`) and
@@ -1802,16 +1833,18 @@ sending.
   dot at its corner, described as `labels.ready` ("Microphone ready").
 - `holdToTalk`: on a touch screen, a tap on the composer types (the
   editor focused, the keyboard up, as ever) and a long press talks. A
-  finger held still for 400ms (before the platform's own long press)
-  starts a take, as a held mic does (starting, `ready`, live words and
+  finger held still for 400ms (`holdToTalkDelay`; before the
+  platform's own long press) starts a take, as a held mic does (starting, `ready`, live words and
   levels alike), with a short vibration where the device has one. With
   the keyboard down (the editor not focused), anywhere on the composer
-  counts, the editor too, its text not selected nor its callout opened
-  for that press; with the editor focused, its text keeps the
+  counts, the editor too, its text not selected nor its callout or
+  loupe opened, from the touch's start (its text takes no selection
+  until it has the focus; a tap focuses it, the caret where the finger
+  was); with the editor focused, its text keeps the
   platform's long press (select, the caret, paste) and only the rest
   (the toolbar's background, the box's padding) talks. Controls (a
   button, a link, a chip) keep theirs. A finger that moves over 10px
-  before 400ms is a scroll; a mouse or pen is as before.
+  before then is a scroll; a mouse or pen is as before.
 
   Held, over the conversation, above the composer, are its words, time
   and waveform (and the last seconds of `maxDuration`), what letting go

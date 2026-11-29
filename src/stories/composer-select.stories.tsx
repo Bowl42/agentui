@@ -73,7 +73,7 @@ function Demo({
   const label = modes.find((item) => item.value === mode)?.label
   return (
     <div className="flex w-2xl max-w-full flex-col pt-72">
-      <Composer {...(popups ? { popups } : {})}>
+      <Composer oneLine={false} {...(popups ? { popups } : {})}>
         <ComposerEditor aria-label="Message" placeholder="Ask anything" />
         <ComposerToolbar>
           <ComposerSelect
@@ -307,7 +307,7 @@ export const DestructiveMode: Story = {
     const [mode, setMode] = React.useState("full")
     return (
       <div className="w-xl">
-        <Composer>
+        <Composer oneLine={false}>
           <ComposerEditor aria-label="Message" placeholder="Ask anything" />
           <ComposerToolbar>
             <ComposerModePicker
@@ -370,7 +370,7 @@ function FooterPicker() {
   const [mode, setMode] = React.useState("ask")
   return (
     <div className="w-xl max-w-full">
-      <Composer>
+      <Composer oneLine={false}>
         <ComposerEditor aria-label="Message" placeholder="Ask anything" />
         <ComposerToolbar>
           <ComposerModePicker
@@ -481,7 +481,7 @@ export const ModePickerLabels: Story = {
   render: function Render() {
     const [mode, setMode] = React.useState("ask")
     return (
-      <Composer>
+      <Composer oneLine={false}>
         <ComposerEditor aria-label="Message" />
         <ComposerToolbar>
           <ComposerModePicker
@@ -520,7 +520,7 @@ export const ModePickerLabels: Story = {
 export const OptionButton: Story = {
   render: () => (
     <div className="w-xl">
-      <Composer>
+      <Composer oneLine={false}>
         <ComposerEditor placeholder="Ask anything" aria-label="Message" />
         <ComposerToolbar>
           <ComposerSelect value="agent" onValueChange={() => {}}>
@@ -576,7 +576,7 @@ function Checkout({
   const label = worktrees.find((item) => item.value === value)?.label
   return (
     <div className="flex w-2xl max-w-full flex-col pt-96">
-      <Composer>
+      <Composer oneLine={false}>
         <ComposerEditor aria-label="Message" placeholder="Ask anything" />
         <ComposerToolbar>
           <ComposerSelect
@@ -715,7 +715,7 @@ function CheckoutPinned({
   const items = search.trim() ? worktrees : worktrees.slice(0, 3)
   return (
     <div className="flex w-2xl max-w-full flex-col pt-96">
-      <Composer>
+      <Composer oneLine={false}>
         <ComposerEditor aria-label="Message" placeholder="Ask anything" />
         <ComposerToolbar>
           <ComposerSelect

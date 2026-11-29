@@ -213,6 +213,7 @@ function LeadingDemo() {
         onValueChange={setValue}
         onSubmit={() => {}}
         onAddFiles={() => {}}
+        oneLine={false}
       >
         <ComposerEditor aria-label="Message" placeholder="Ask anything" />
         <ComposerToolbar>
