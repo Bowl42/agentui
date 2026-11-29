@@ -141,6 +141,7 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 import { Kbd } from "@/components/ui/kbd"
+import { keyboardUp } from "@/hooks/use-visual-viewport"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
@@ -6955,8 +6956,8 @@ function ComposerVoice({
               if (words.length) latest.current.composer.submitTalk(value)
               return
             }
-            // In the text, at the caret or the end: the editor focused.
-            if (talk === "text") latest.current.composer.focusAfterTalk()
+            // In the text, at the caret or the end; the editor focused
+            // only where the take was started from it (`holdTalk`).
             if (!words.length) return
             latest.current.composer.insertTake(value)
             if (send && !talk)
@@ -7322,9 +7323,12 @@ function ComposerVoice({
     if (!holdToTalk || !root || !box) return
     const controls =
       "button, a, input, textarea, select, label, [role=button], [role=link], [role=option], [data-slot=composer-chip]"
+    // Typing: the editor focused, its keyboard up. Focused without one
+    // (a host that hides it, a hardware keyboard), its text is the
+    // press's too.
+    const typing = () => root.contains(document.activeElement) && keyboardUp()
     const ours = (target: Element) => {
-      const focused = root.contains(document.activeElement)
-      if (root.contains(target)) return !focused
+      if (root.contains(target)) return !typing()
       return box.contains(target) && !target.closest(controls)
     }
     // Its text, selection and callout off while it is held, then as
@@ -7349,6 +7353,8 @@ function ComposerVoice({
       x: number
       y: number
       started: boolean
+      /** Typing as it was pressed: the focus given back after. */
+      focused: boolean
       timer: ReturnType<typeof setTimeout>
       restore: (() => void) | null
     } | null = null
@@ -7358,8 +7364,7 @@ function ComposerVoice({
     // focuses the editor itself, its caret where the finger was.
     let restoreIdle: (() => void) | null = null
     const idle = () => {
-      const focused = root.contains(document.activeElement)
-      if (coarse && !focused) {
+      if (coarse && !typing()) {
         if (restoreIdle) return
         const restoreRoot = withoutText(root)
         const restoreBox = withoutText(box)
@@ -7374,6 +7379,43 @@ function ComposerVoice({
     }
     // Once the focus has moved: during focusout it is on no element yet.
     const focusMoved = () => queueMicrotask(idle)
+    // A press that was a take, let go: the touch's end, the click and the
+    // focus its release brings (WebKit focuses the editor under the
+    // finger) are none, until the next touch or a second on. Its focus,
+    // where it was not given back (`focused`), taken away again.
+    let swallowing: (() => void) | null = null
+    const swallow = (focused: boolean) => {
+      swallowing?.()
+      const stop = (event: Event) => {
+        if (event.cancelable) event.preventDefault()
+        event.stopPropagation()
+      }
+      const unfocus = () => {
+        if (root.contains(document.activeElement)) root.blur()
+      }
+      const done = () => {
+        if (swallowing !== done) return
+        swallowing = null
+        clearTimeout(timer)
+        window.removeEventListener("touchend", stop, true)
+        window.removeEventListener("mousedown", stop, true)
+        window.removeEventListener("mouseup", stop, true)
+        window.removeEventListener("click", stop, true)
+        window.removeEventListener("pointerdown", done, true)
+        root.removeEventListener("focusin", unfocus)
+      }
+      const timer = setTimeout(done, 1000)
+      swallowing = done
+      window.addEventListener("touchend", stop, {
+        capture: true,
+        passive: false,
+      })
+      window.addEventListener("mousedown", stop, true)
+      window.addEventListener("mouseup", stop, true)
+      window.addEventListener("click", stop, true)
+      window.addEventListener("pointerdown", done, true)
+      if (!focused) root.addEventListener("focusin", unfocus)
+    }
     const end = () => {
       if (!press) return
       clearTimeout(press.timer)
@@ -7382,6 +7424,7 @@ function ComposerVoice({
       window.removeEventListener("pointermove", move)
       window.removeEventListener("pointerup", up)
       window.removeEventListener("pointercancel", up)
+      if (done.started) swallow(done.focused)
       // After the touch's own end, which it keeps from a tap's click.
       setTimeout(() => {
         done.restore?.()
@@ -7436,12 +7479,13 @@ function ComposerVoice({
         !ours(event.target)
       )
         return
-      const focused = root.contains(document.activeElement)
+      const focused = typing()
       const current = {
         id: event.pointerId,
         x: event.clientX,
         y: event.clientY,
         started: false,
+        focused,
         restore: null as (() => void) | null,
         timer: setTimeout(() => {
           if (press !== current) return
@@ -7474,9 +7518,15 @@ function ComposerVoice({
     document.addEventListener("selectstart", menu)
     root.addEventListener("focusin", focusMoved)
     root.addEventListener("focusout", focusMoved)
+    // The keyboard up or down: typing or not.
+    window.visualViewport?.addEventListener("resize", idle)
+    window.addEventListener("resize", idle)
     idle()
     return () => {
       end()
+      swallowing?.()
+      window.visualViewport?.removeEventListener("resize", idle)
+      window.removeEventListener("resize", idle)
       restoreIdle?.()
       restoreIdle = null
       box.removeEventListener("pointerdown", down)
