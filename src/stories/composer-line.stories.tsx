@@ -242,20 +242,29 @@ function secondRow(canvas: ReturnType<typeof within>) {
   }
 }
 
-/** The model's name and the meter's number: in full, or gone. */
+/**
+ * The model's name as shown (its provider before it while it fits, else
+ * dropped whole), whether the name is cut short, and whether the meter's
+ * number shows.
+ */
 function shown(toolbar: HTMLElement) {
   const trigger = within(toolbar).getByRole("button", { name: /^Model/ })
-  const parts = Array.from(
-    trigger.querySelectorAll<HTMLElement>(
-      "[data-slot=model-picker-group], [data-slot=composer-select-value]"
-    )
+  const name = trigger.querySelector<HTMLElement>(
+    "[data-slot=composer-select-value]"
+  )!
+  const provider = trigger.querySelector<HTMLElement>(
+    "[data-slot=model-picker-group]"
   )
+  // Dropped: not there; there, whole.
+  const providerShown = !!provider
   const number = toolbar.querySelector<HTMLElement>(
     "[data-slot=usage-meter-value]"
   )!
   return {
-    model: parts.map((part) => part.textContent).join(""),
-    cut: parts.some((part) => part.scrollWidth > part.clientWidth + 1),
+    model: `${provider?.textContent ?? ""}${name.textContent}`,
+    providerCut: !!provider && provider.scrollWidth > provider.clientWidth + 1,
+    provider: providerShown,
+    cut: name.scrollWidth > name.clientWidth + 1,
     number: number.checkVisibility(),
   }
 }
@@ -297,7 +306,9 @@ export const TwoRows: Story = {
     ).toBeLessThanOrEqual(12)
     // At 390px, the provider and the model in full, the meter's number too.
     await expect(shown(toolbar)).toEqual({
-      model: expect.stringContaining(" · "),
+      model: "Anthropic · Opus 5.5",
+      provider: true,
+      providerCut: false,
       cut: false,
       number: true,
     })
@@ -364,9 +375,9 @@ export const TwoRowsPicker: Story = {
 }
 
 /**
- * Narrower, the meter gives way first: its number goes before the
- * model's provider or name is cut short. At 360px both still fit, in
- * full (the number too where the fonts are narrow enough).
+ * Narrower, the model's provider goes first, whole (not cut short, no
+ * fold), then the meter's number, and only then is the model's name cut
+ * short. At 360px the name is whole.
  */
 export const TwoRowsNarrow: Story = {
   ...windowOf("Phone 360", 360, 740),
@@ -375,12 +386,12 @@ export const TwoRowsNarrow: Story = {
     await userEvent.click(canvas.getByRole("textbox", { name: "Message" }))
     await waitFor(() => expect(height(box)).toBe(88))
     const { toolbar, meter } = secondRow(canvas)
-    await waitFor(() =>
-      expect(shown(toolbar)).toMatchObject({
-        model: expect.stringContaining(" · "),
-        cut: false,
-      })
-    )
+    await wait(300)
+    const now = shown(toolbar)
+    await expect(now.cut).toBe(false)
+    // The provider shown, the number is too.
+    await expect(now.provider && !now.number).toBe(false)
+    await expect(now.providerCut).toBe(false)
     await expect(meter).toBeVisible()
   },
 }
@@ -397,6 +408,8 @@ export const TwoRows320: Story = {
     await wait(300)
     const now = shown(toolbar)
     await expect(now.cut && now.number).toBe(false)
+    await expect(now.provider && !now.number).toBe(false)
+    await expect(now.providerCut).toBe(false)
     await expect(meter).toBeVisible()
   },
 }

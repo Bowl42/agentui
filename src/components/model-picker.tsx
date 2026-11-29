@@ -917,8 +917,8 @@ function ModelPicker({
   showGroupIcon?: boolean
   /**
    * Whether the trigger names the chosen model's group before it, in
-   * grey ("Pro plan · Opus 5.5"): narrowed, the group is cut short
-   * first, the model's name last.
+   * grey ("Pro plan · Opus 5.5"): narrowed, the group drops whole
+   * first (not cut short), the model's name is cut short last.
    */
   showGroup?: boolean
   /**
@@ -2258,15 +2258,7 @@ function ModelPicker({
         ) : (
           <>
             {selectedIcon}
-            {selectedGroup ? (
-              // Cut short before the model's name is.
-              <span
-                data-slot="model-picker-group"
-                className="min-w-0 shrink-[1000] truncate text-subtle-foreground"
-              >
-                {`${selectedGroup} · `}
-              </span>
-            ) : null}
+            {selectedGroup ? <GroupBefore group={selectedGroup} /> : null}
             <ComposerSelectValue>
               {selected?.label ?? valueLabel ?? value}
             </ComposerSelectValue>
@@ -2309,6 +2301,57 @@ function ModelPicker({
         {body}
       </ComposerSelectContent>
     </ComposerSelect>
+  )
+}
+
+/** What a box is laid out in: its parent, past those with no box. */
+function layoutParent(element: Element) {
+  let parent = element.parentElement
+  while (parent && getComputedStyle(parent).display === "contents")
+    parent = parent.parentElement
+  return parent
+}
+
+/**
+ * The chosen model's group before its name, in grey (`showGroup`):
+ * dropped whole, not cut short, where it does not fit, before the name
+ * is; back once what the trigger is in is as wide as it needed.
+ */
+function GroupBefore({ group }: { group: string }) {
+  const marker = React.useRef<HTMLSpanElement>(null)
+  const shown = React.useRef<HTMLSpanElement>(null)
+  // Dropped: how wide what the trigger is in must be to show it again.
+  const [dropped, setDropped] = React.useState<number | null>(null)
+  React.useLayoutEffect(() => {
+    const trigger = marker.current?.closest("[data-slot=model-picker]")
+    const room = trigger && layoutParent(trigger)
+    if (!room || typeof ResizeObserver === "undefined") return
+    const check = () => {
+      const element = shown.current
+      if (dropped === null) {
+        const lacks = element ? element.scrollWidth - element.clientWidth : 0
+        if (lacks > 1) setDropped(room.clientWidth + lacks)
+      } else if (room.clientWidth >= dropped) setDropped(null)
+    }
+    check()
+    const sizes = new ResizeObserver(check)
+    sizes.observe(room)
+    if (shown.current) sizes.observe(shown.current)
+    return () => sizes.disconnect()
+  }, [dropped, group])
+  return (
+    <>
+      <span ref={marker} hidden />
+      {dropped === null && (
+        <span
+          ref={shown}
+          data-slot="model-picker-group"
+          className="min-w-0 shrink-[1000] truncate text-subtle-foreground"
+        >
+          {`${group} · `}
+        </span>
+      )}
+    </>
   )
 }
 

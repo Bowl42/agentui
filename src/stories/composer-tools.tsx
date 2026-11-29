@@ -143,6 +143,7 @@ function FullToolbar({
   extra,
   compact = false,
   pinned = false,
+  planBar,
 }: {
   /** Why it cannot send, before the send button. */
   reason?: string | undefined
@@ -165,6 +166,12 @@ function FullToolbar({
    * the meter on its second row in use (`ComposerPinned`).
    */
   pinned?: boolean
+  /**
+   * A plan's usage as a bar meter at the model's trigger's end
+   * (`triggerEnd`), in this tone: its own size and tone, not the
+   * toolbar's meter's.
+   */
+  planBar?: "default" | "warning" | "destructive"
 }) {
   const [mode, setMode] = React.useState("ask")
   const [model, setModel] = React.useState("opus-5.5")
@@ -262,6 +269,21 @@ function FullToolbar({
           }}
           effort={effort}
           onEffortChange={setEffort}
+          {...(planBar
+            ? {
+                triggerEnd: (
+                  <UsageMeterGraphic
+                    variant="bar"
+                    value={planBar === "default" ? 40 : 92}
+                    tone={planBar}
+                    className="w-12 max-sm:w-8"
+                  />
+                ),
+                labels: {
+                  trigger: (shown: string) => `Model: ${shown}, plan 92% used`,
+                },
+              }
+            : {})}
         />
       </Pin>
       {extra}

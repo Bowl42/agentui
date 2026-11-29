@@ -5902,10 +5902,12 @@ function ComposerShelfBar({
 const isEmpty = (value: ComposerValue) =>
   !value.some((part) => typeof part !== "string" || part.trim() !== "")
 
-/** What a toolbar cuts short when its tools do not fit: a picker's value. */
-// A picker's value, or the model's provider before it (`showGroup`).
-const cutShort =
-  "[data-slot=composer-select-value], [data-slot=model-picker-group]"
+/**
+ * What a toolbar cuts short when its tools do not fit: a picker's value.
+ * (The model's provider before it, `showGroup`, drops whole first, a
+ * fold for none.)
+ */
+const cutShort = "[data-slot=composer-select-value]"
 
 /**
  * How far a toolbar folds its `ComposerOptionsFold` tools, past what
@@ -6028,8 +6030,11 @@ function ComposerToolbar({
         rows
           ? "data-folded:[&_[data-slot=usage-meter-value]]:hidden"
           : "@max-lg/composer-toolbar:[&_[data-slot=usage-meter-value]:not([data-compact]_*)]:hidden",
+        // Its breakdown button's bar, small; its fill grey but in a tone
+        // of its own. A bar meter elsewhere in it (in a picker's
+        // trigger) keeps its own size and tone.
         // grid: mark (the meter's bar)
-        "[&_[data-slot=usage-meter-graphic][data-variant=bar]]:h-1 [&_[data-slot=usage-meter-graphic][data-variant=bar]]:w-5.5 [&_[data-slot=usage-meter-graphic][data-variant=bar]]:bg-muted [&_[data-slot=usage-meter-graphic][data-variant=bar]]:ring-1 [&_[data-slot=usage-meter-graphic][data-variant=bar]]:ring-border [&_[data-slot=usage-meter-graphic][data-variant=bar]]:ring-inset [&_[data-slot=usage-meter-graphic][data-variant=bar]>span]:bg-muted-foreground",
+        "[&_[data-slot=usage-meter-breakdown]>[data-slot=usage-meter-graphic][data-variant=bar]]:h-1 [&_[data-slot=usage-meter-breakdown]>[data-slot=usage-meter-graphic][data-variant=bar]]:w-5.5 [&_[data-slot=usage-meter-breakdown]>[data-slot=usage-meter-graphic][data-variant=bar]]:bg-muted [&_[data-slot=usage-meter-breakdown]>[data-slot=usage-meter-graphic][data-variant=bar]]:ring-1 [&_[data-slot=usage-meter-breakdown]>[data-slot=usage-meter-graphic][data-variant=bar]]:ring-border [&_[data-slot=usage-meter-breakdown]>[data-slot=usage-meter-graphic][data-variant=bar]]:ring-inset [&_[data-slot=usage-meter-breakdown]>[data-slot=usage-meter-graphic][data-variant=bar][data-tone=default]>span]:bg-muted-foreground",
         className,
         // On one line, its buttons are the line's, beside the text.
         line && "contents"
