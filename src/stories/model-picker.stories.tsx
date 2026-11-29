@@ -1981,8 +1981,26 @@ export const PageCustomInput: Story = {
 
 /**
  * `showGroup`: the group before the model's name, in grey; narrowed, the
- * group is cut short first and the model's name stays whole.
+ * group drops whole (no "Anthro…") and the model's name stays whole.
  */
+export const GroupInTriggerWide: Story = {
+  tags: ["!autodocs"],
+  args: { showGroup: true },
+  play: async ({ canvasElement }) => {
+    const group = canvasElement.querySelector<HTMLElement>(
+      "[data-slot=model-picker-group]"
+    )!
+    const name = canvasElement.querySelector<HTMLElement>(
+      "[data-slot=model-picker] [data-slot=composer-select-value]"
+    )!
+    // Room for both: the group before the name, on its line.
+    const a = group.getBoundingClientRect()
+    const b = name.getBoundingClientRect()
+    await expect(Math.abs(a.top - b.top)).toBeLessThanOrEqual(1)
+    await expect(a.right).toBeLessThanOrEqual(b.left)
+  },
+}
+
 export const GroupInTrigger: Story = {
   tags: ["!autodocs"],
   args: { showGroup: true },
@@ -1994,17 +2012,17 @@ export const GroupInTrigger: Story = {
     ),
   ],
   play: async ({ canvasElement }) => {
-    const group = canvasElement.querySelector<HTMLElement>(
-      "[data-slot=model-picker-group]"
-    )!
-    await expect(group).toHaveTextContent("Anthropic ·")
     const name = canvasElement.querySelector<HTMLElement>(
       "[data-slot=model-picker] [data-slot=composer-select-value]"
     )!
     await expect(name).toHaveTextContent("Opus 5.5")
-    // The model's name whole; the group cut short.
+    // The group dropped whole; the model's name whole.
+    await waitFor(() =>
+      expect(
+        canvasElement.querySelector("[data-slot=model-picker-group]")
+      ).toBeNull()
+    )
     await expect(name.scrollWidth).toBe(name.clientWidth)
-    await expect(group.scrollWidth).toBeGreaterThan(group.clientWidth)
   },
 }
 

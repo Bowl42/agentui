@@ -643,6 +643,43 @@ export const RingsBreakdown: Story = {
   },
 }
 
+/**
+ * A bar meter elsewhere in a composer's toolbar (a plan's, at the model's
+ * trigger's end): its own size (48px, 32 on a phone) and its tone's
+ * fill; the toolbar's own meter's bar still small and grey.
+ */
+export const BarInComposer: Story = {
+  parameters: { layout: "padded" },
+  render: () => (
+    <div className="mx-auto w-full max-w-3xl">
+      <Composer>
+        <ComposerEditor aria-label="Message" />
+        <FullToolbar planBar="warning" />
+      </Composer>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const model = canvas.getByRole("button", { name: /^Model: / })
+    const bar = model.querySelector<HTMLElement>(
+      "[data-slot=usage-meter-graphic][data-variant=bar]"
+    )!
+    await expect(bar.getBoundingClientRect().width).toBe(48)
+    await expect(bar.getBoundingClientRect().height).toBe(6)
+    const fill = getComputedStyle(bar.firstElementChild!).backgroundColor
+    const warning = document.createElement("span")
+    warning.className = "bg-warning"
+    document.body.append(warning)
+    const expected = getComputedStyle(warning).backgroundColor
+    warning.remove()
+    await expect(fill).toBe(expected)
+    // The toolbar's own meter: small, grey.
+    const own = canvas
+      .getByRole("button", { name: /^Context:/ })
+      .querySelector<HTMLElement>("[data-slot=usage-meter-graphic]")!
+    await expect(own.getBoundingClientRect().width).toBe(22)
+  },
+}
+
 /** In a composer's toolbar, at its size: two rings in the meter's 16px. */
 export const RingsInComposer: Story = {
   parameters: { layout: "padded" },

@@ -1854,10 +1854,16 @@ the only way to it); wide, `ComposerPinned` changes nothing. A
 </ComposerToolbar>
 ```
 
-On the second row a usage meter keeps its number while the tools fit,
-and drops it first where they do not: before a picker's value, or
-`ModelPicker`'s provider (`showGroup`), is cut short. At 390px "Provider
-· Model" and the meter fit in full.
+On the second row, narrowed, `ModelPicker`'s provider (`showGroup`)
+drops whole first (not "OpenRou…", and no fold); then a usage meter
+drops its number; only then is a picker's value, the model's name, cut
+short. At 390px "Provider · Model" and the meter fit in full.
+
+A bar meter of the app's elsewhere in the toolbar (a plan's usage at
+the model's trigger's end, `triggerEnd`) keeps its own size (48px by
+default; `className`, e.g. `w-12 max-sm:w-8`) and its tone's fill;
+only the toolbar's own `UsageMeterBreakdown` button's bar is made
+small, its fill grey but in a `warning` or `destructive` tone.
 
 #### Voice input
 
