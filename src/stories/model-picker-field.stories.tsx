@@ -231,7 +231,11 @@ export const Dark: Story = {
       canvas.getByRole("combobox", { name: "Reply language" })
     )
     await expect(a.borderTopColor).toBe(b.borderTopColor)
-    await expect(a.backgroundColor).toBe(b.backgroundColor)
+    // Both clear (written either way: rgba or oklab).
+    const clear = (color: string) =>
+      /^(transparent|rgba\(0, 0, 0, 0\)|.* \/ 0\))$/.test(color)
+    await expect(clear(a.backgroundColor)).toBe(clear(b.backgroundColor))
+    await expect(clear(a.backgroundColor)).toBe(true)
   },
 }
 
