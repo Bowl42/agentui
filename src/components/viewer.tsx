@@ -1131,11 +1131,21 @@ const ViewerFrameEnd = React.createContext<React.ReactNode>(null)
 const ViewerFrameTitlebar = React.createContext(false)
 
 /**
+ * A row in the window's top row, as an AgentApp's titlebar: as tall as
+ * it (`--agent-app-titlebar`; else 44px under a phone's status bar);
+ * its content past the top of a system row it shares with the system's
+ * status items (`--agent-app-titlebar-top`; else the safe area's top),
+ * its end clear of their items there (`--agent-app-titlebar-end`).
+ */
+const titlebarRow =
+  "h-[var(--agent-app-titlebar,calc(--spacing(11)+env(safe-area-inset-top,0px)))] pt-[var(--agent-app-titlebar-top,env(safe-area-inset-top,0px))] pe-[calc(var(--agent-app-titlebar-end,0px)+--spacing(3))]"
+
+/**
  * A toolbar's row as a window's titlebar: dragging the window (a host
  * that drags it itself does so on a pointerdown here whose target is not
  * a control), past the window's own buttons.
  */
-const viewerTitlebar = "h-[var(--agent-app-titlebar,--spacing(11))] gap-3 pe-3"
+const viewerTitlebar = `${titlebarRow} gap-3`
 
 /** An island of a titlebar frame's tools under what it shows. */
 const viewerDockIsland = "max-w-full overflow-x-auto overflow-y-hidden"

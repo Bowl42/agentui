@@ -1227,6 +1227,57 @@ function WindowInset({ children }: { children: React.ReactNode }) {
   return children
 }
 
+/** A system row the bar shares with the system's status items, set. */
+function SystemRow({ children }: { children: React.ReactNode }) {
+  React.useLayoutEffect(() => {
+    const root = document.documentElement.style
+    root.setProperty("--agent-app-titlebar-height", "52px")
+    root.setProperty("--agent-app-titlebar-top", "8px")
+    root.setProperty("--agent-app-titlebar-end", "120px")
+    return () => {
+      root.removeProperty("--agent-app-titlebar-height")
+      root.removeProperty("--agent-app-titlebar-top")
+      root.removeProperty("--agent-app-titlebar-end")
+    }
+  }, [])
+  return children
+}
+
+/**
+ * The bar in a system row a host shares with the system's status items
+ * (a tablet's shell: the clock at its start, status icons at its end):
+ * its content past the row's top offset (`--agent-app-titlebar-top`),
+ * in the middle of what is under it; its end clear of the status icons
+ * (`--agent-app-titlebar-end`, past its own 8px).
+ */
+export const TitlebarSystemRow: Story = {
+  args: { sidebar: null },
+  tags: ["!autodocs"],
+  render: () => (
+    <SystemRow>
+      <App titlebar browser={false} />
+    </SystemRow>
+  ),
+  play: async ({ canvasElement }) => {
+    const bar = canvasElement.querySelector<HTMLElement>(
+      "[data-slot=agent-app-titlebar]"
+    )!
+    await waitFor(() => expect(bar.getBoundingClientRect().height).toBe(52))
+    const style = getComputedStyle(bar)
+    await expect(style.paddingTop).toBe("8px")
+    await expect(style.paddingRight).toBe("128px")
+    const back = within(bar).getByRole("button", { name: "Back" })
+    const box = back.getBoundingClientRect()
+    await expect(
+      Math.abs(box.top + box.height / 2 - (8 + (52 - 8) / 2))
+    ).toBeLessThanOrEqual(1)
+    for (const button of within(bar).queryAllByRole("button"))
+      await expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(
+        window.innerWidth - 120
+      )
+  },
+}
+
 /**
  * A window with no Window Controls Overlay (a WKWebView's): the app's
  * inset for its own buttons and its bar's height, from the root. Its

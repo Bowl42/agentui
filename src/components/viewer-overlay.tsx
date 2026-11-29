@@ -68,6 +68,14 @@ const side =
 const pastWindowButtons =
   "max(0.75rem, calc(env(titlebar-area-x, var(--agent-app-titlebar-inset, 0px)) - 4.5rem + 0.75rem))"
 
+/**
+ * Its top row's, as an AgentApp's titlebar: as tall (else 44px under a
+ * phone's status bar), past the top of a system row it shares with the
+ * system's status items and clear of their items at its end.
+ */
+const titlebarRow =
+  "h-[var(--agent-app-titlebar,calc(--spacing(11)+env(safe-area-inset-top,0px)))] pt-[var(--agent-app-titlebar-top,env(safe-area-inset-top,0px))] pe-[calc(var(--agent-app-titlebar-end,0px)+--spacing(3))]"
+
 /** Places a reader types in, menus and sliders: their arrow keys. */
 const ownArrows =
   "input, textarea, select, [contenteditable=''], [contenteditable=true], [role=slider], [role=menu], [role=menuitem], [role=listbox], [role=option], [role=tablist], [role=tab], [role=radiogroup]"
@@ -183,7 +191,7 @@ function ViewerOverlay({
     <div
       data-slot="viewer-overlay-bar"
       data-titlebar=""
-      className="flex h-[var(--agent-app-titlebar,--spacing(11))] shrink-0 items-center gap-3 pe-3"
+      className={cn("flex shrink-0 items-center gap-3", titlebarRow)}
       style={{
         paddingInlineStart: strip ? pastWindowButtons : undefined,
       }}
@@ -203,8 +211,6 @@ function ViewerOverlay({
         data-slot="viewer-overlay"
         className={cn(
           "inset-0 top-0 left-0 flex w-auto max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none bg-background p-0 text-foreground ring-0 sm:max-w-none",
-          // Past a phone's status bar.
-          "max-sm:pt-safe",
           className
         )}
         onKeyDown={(event) => {
@@ -229,7 +235,7 @@ function ViewerOverlay({
               <div
                 data-slot="viewer-overlay-items-top"
                 data-titlebar=""
-                className="h-[var(--agent-app-titlebar,--spacing(11))] shrink-0"
+                className={cn("shrink-0", titlebarRow)}
               />
               <ul className="flex min-h-0 flex-1 scrollbar-thin flex-col items-center gap-2 overflow-y-auto py-1">
                 {strip.map((item) => {

@@ -5188,6 +5188,19 @@ fixed after, so a conversation never moves to another project
   `[data-slot=agent-app-titlebar]` whose target is not in
   `agentAppTitlebarControls` (`target.closest(agentAppTitlebarControls)`,
   its buttons, links, fields and focusable elements); both are stable.
+  Where the bar shares a system row with the system's status items (a
+  tablet's or foldable's shell: the clock at the row's start, status
+  icons at its end), the host sets two more: `--agent-app-titlebar-top`,
+  the offset of the bar's content from the row's top (its padding-top;
+  the bar stays `--agent-app-titlebar` tall), and
+  `--agent-app-titlebar-end`, the room it leaves at its end for the
+  system's items (added to its padding-end). Every surface that draws its
+  own titlebar row honours them the same way: `ViewerOverlay`'s top row
+  (a viewer's toolbar, or its own row, Close at its end) and its strip's
+  top, and a touch-first `CoverPage` that reaches the window's top (its
+  header). Where no host variable is set, those rows clear the safe
+  area's top (`env(safe-area-inset-top)`, under a phone's status bar),
+  44px under it.
   A window with a Window Controls Overlay but no titlebar of the app's
   (e.g. a narrow one) marks the root, `<html
 data-window-controls-overlay>` (a PWA's `display-mode:

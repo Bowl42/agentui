@@ -304,7 +304,11 @@ type AgentAppTitlebarAction = {
  * dragged by it, not by its buttons. Where the window has no Window
  * Controls Overlay (a WKWebView's), the app sets the inset of its own
  * buttons and the bar's height on the root:
- * `--agent-app-titlebar-inset`, `--agent-app-titlebar-height`.
+ * `--agent-app-titlebar-inset`, `--agent-app-titlebar-height`. Where the
+ * bar shares a system row with the system's status items (a tablet's
+ * shell: the clock at its start, status icons at its end), also its
+ * content's offset from the row's top, `--agent-app-titlebar-top`, and
+ * the room its end leaves for their items, `--agent-app-titlebar-end`.
  */
 type AgentAppTitlebar = {
   back?: AgentAppTitlebarAction | undefined
@@ -388,7 +392,10 @@ function Titlebar({
     <div
       data-slot="agent-app-titlebar"
       // Its end 8px in, as the card under it.
-      className="fixed inset-x-0 top-0 z-20 flex h-(--agent-app-titlebar) bg-frame pe-2"
+      // A system row it shares with the system's status items (a host's
+      // shell): its content past the row's top, its end clear of their
+      // items (`--agent-app-titlebar-top`, `--agent-app-titlebar-end`).
+      className="fixed inset-x-0 top-0 z-20 flex h-(--agent-app-titlebar) bg-frame pe-[calc(var(--agent-app-titlebar-end,0px)+0.5rem)] pt-(--agent-app-titlebar-top,0px)"
     >
       <div
         data-slot="agent-app-titlebar-start"

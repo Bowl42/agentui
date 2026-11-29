@@ -126,6 +126,40 @@ export const Default: Story = {
 }
 
 /**
+ * Over the window in a host's system row shared with the system's status
+ * items: its header past the row's top offset (`--agent-app-titlebar-top`),
+ * Done clear of the status icons at the end (`--agent-app-titlebar-end`).
+ * Over a pane under the row (`InAPane`), neither.
+ */
+export const InASystemRow: Story = {
+  ...windowOf("Phone 390", 390, 844),
+  tags: ["!autodocs"],
+  beforeEach: () => {
+    const root = document.documentElement.style
+    root.setProperty("--agent-app-titlebar-top", "24px")
+    root.setProperty("--agent-app-titlebar-end", "96px")
+    return () => {
+      root.removeProperty("--agent-app-titlebar-top")
+      root.removeProperty("--agent-app-titlebar-end")
+    }
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add people" }))
+    const page = await screen.findByRole("dialog", { name: "Add people" })
+    const header = page.querySelector<HTMLElement>(
+      "[data-slot=cover-page-header]"
+    )!
+    await waitFor(() =>
+      expect(header.getBoundingClientRect().top).toBeCloseTo(24, 0)
+    )
+    const done = within(page).getByRole("button", { name: "Done" })
+    await expect(done.getBoundingClientRect().right).toBeLessThanOrEqual(
+      window.innerWidth - 96
+    )
+  },
+}
+
+/**
  * The keyboard up (300px): the page ends at its top edge, its header and
  * search where they were, its last row scrolled to above the keyboard.
  */
