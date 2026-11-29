@@ -139,6 +139,7 @@ import {
 } from "@/components/ui/resizable"
 import { HoverCard, HoverCardContent } from "@/components/ui/hover-card"
 import { Kbd } from "@/components/ui/kbd"
+import { useTouchFirst } from "@/hooks/use-touch-first"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Tooltip,
@@ -2197,6 +2198,7 @@ function PageToolbar({
   const web = page.content.type === "web" ? page.content : undefined
   // A new tab's address bar is empty, to type where to go.
   const fresh = page.content.type === "start"
+  const touch = useTouchFirst()
   const location = fresh ? "" : (page.location ?? web?.url ?? page.title)
   const [address, setAddress] = React.useState(location)
   const editable = web !== undefined || fresh
@@ -2280,8 +2282,9 @@ function PageToolbar({
               // Only a web page's address, or a new tab's, goes elsewhere
               // when changed.
               readOnly={!editable}
-              // A new tab's, to type in at once.
-              autoFocus={fresh}
+              // A new tab's, to type in at once; on a touch-first screen
+              // not, its keyboard up only as the reader taps it.
+              autoFocus={fresh && !touch}
               onChange={(event) => setAddress(event.target.value)}
               onFocus={(event) => event.target.select()}
               className="peer col-start-1 row-start-1 ps-2 text-xs not-focus:text-transparent"

@@ -30,6 +30,7 @@ import {
   composerSelectRow,
 } from "@/components/composer-select"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { useTouchFirst } from "@/hooks/use-touch-first"
 import {
   Command,
   CommandEmpty,
@@ -961,7 +962,10 @@ function ModelPicker({
   children?: React.ReactNode
 }) {
   const labels = { ...defaultLabels, ...labelsProp }
-  const mobile = useIsMobile()
+  // A sheet, as on a phone, on any touch-first screen: anchored, the
+  // keyboard would cover it.
+  const touch = useTouchFirst()
+  const mobile = useIsMobile() || touch
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen)
   const open = openProp ?? uncontrolledOpen
   const [page, setPage] = React.useState<Page>({ kind: "main" })
@@ -1249,7 +1253,10 @@ function ModelPicker({
       root?.querySelector<HTMLElement>(
         "[data-row][tabindex='0'], [data-slot=composer-select-item][tabindex='0']"
       ) ??
-      root?.querySelector<HTMLElement>("[cmdk-input], [cmdk-list][tabindex]") ??
+      // On a touch-first screen not its search: the keyboard would come.
+      root?.querySelector<HTMLElement>(
+        touch ? "[cmdk-list][tabindex]" : "[cmdk-input], [cmdk-list][tabindex]"
+      ) ??
       root?.querySelector<HTMLElement>("[data-row]")
     target?.focus()
   }

@@ -99,10 +99,38 @@ function DrawerSwipeHandle({
   )
 }
 
+// agentui: how much of the screen's foot an on-screen keyboard covers,
+// in px: the layout viewport's bottom below the visual one's (iOS, and
+// Android unless the page resizes for it). 0 zoomed in, where the
+// visual viewport is smaller for that.
+function subscribeKeyboard(onChange: () => void) {
+  const viewport = window.visualViewport
+  viewport?.addEventListener("resize", onChange)
+  viewport?.addEventListener("scroll", onChange)
+  return () => {
+    viewport?.removeEventListener("resize", onChange)
+    viewport?.removeEventListener("scroll", onChange)
+  }
+}
+
+function keyboardInset() {
+  const viewport = window.visualViewport
+  if (!viewport || viewport.scale > 1) return 0
+  return Math.max(
+    0,
+    Math.round(window.innerHeight - viewport.height - viewport.offsetTop)
+  )
+}
+
+function useKeyboardInset() {
+  return React.useSyncExternalStore(subscribeKeyboard, keyboardInset, () => 0)
+}
+
 function DrawerContent({
   className,
   children,
   size = "default",
+  style,
   ...props
 }: DrawerPrimitive.Popup.Props & {
   /**
@@ -115,6 +143,12 @@ function DrawerContent({
   const { hasSnapPoints, modal, showSwipeHandle, swipeDirection } = useDrawer()
   const swipeAxis =
     swipeDirection === "down" || swipeDirection === "up" ? "y" : "x"
+  // agentui: with the keyboard up, from the bottom it stands on the
+  // keyboard and is as much shorter, so its last row can be scrolled to.
+  const keyboard = useKeyboardInset()
+  const keyboardStyle = {
+    "--drawer-keyboard": `${keyboard}px`,
+  } as React.CSSProperties
 
   return (
     <DrawerPortal data-slot="drawer-portal">
@@ -139,9 +173,9 @@ function DrawerContent({
             // Bleed.
             "after:pointer-events-none after:absolute after:bg-(--drawer-bleed-background,var(--color-popover)) data-[swipe-axis=x]:after:inset-y-0 data-[swipe-axis=x]:after:w-(--bleed) data-[swipe-axis=y]:after:inset-x-0 data-[swipe-axis=y]:after:h-(--bleed) data-[swipe-direction=down]:after:top-full data-[swipe-direction=left]:after:right-full data-[swipe-direction=right]:after:left-full data-[swipe-direction=up]:after:bottom-full",
             // Sizing.
-            "[--drawer-content-height:var(--drawer-height,auto)] data-[swipe-axis=x]:[--drawer-content-width:75%] data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-6rem)] data-[swipe-axis=y]:data-snap-points:[--drawer-content-height:100dvh] data-[swipe-axis=x]:sm:[--drawer-content-width:24rem]",
+            "[--drawer-content-height:var(--drawer-height,auto)] data-[swipe-axis=x]:[--drawer-content-width:75%] data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-6rem-var(--drawer-keyboard,0px))] data-[swipe-axis=y]:data-snap-points:[--drawer-content-height:100dvh] data-[swipe-axis=x]:sm:[--drawer-content-width:24rem]",
             // agentui: taller, to the status bar's edge (1rem at least).
-            "data-[swipe-axis=y]:data-[size=full]:[--drawer-content-height:calc(100dvh-max(1rem,env(safe-area-inset-top)))] data-[swipe-axis=y]:data-[size=full]:[--drawer-content-max-height:calc(100dvh-max(1rem,env(safe-area-inset-top)))] data-[swipe-axis=y]:data-[size=tall]:[--drawer-content-max-height:calc(100dvh-max(1rem,env(safe-area-inset-top)))]",
+            "data-[swipe-axis=y]:data-[size=full]:[--drawer-content-height:calc(100dvh-max(1rem,env(safe-area-inset-top))-var(--drawer-keyboard,0px))] data-[swipe-axis=y]:data-[size=full]:[--drawer-content-max-height:calc(100dvh-max(1rem,env(safe-area-inset-top))-var(--drawer-keyboard,0px))] data-[swipe-axis=y]:data-[size=tall]:[--drawer-content-max-height:calc(100dvh-max(1rem,env(safe-area-inset-top))-var(--drawer-keyboard,0px))]",
             // Stack.
             "[--bleed:3rem] [--peek:1rem] [--stack-height:var(--drawer-frontmost-height,var(--drawer-height,0px))] [--stack-peek-offset:max(0px,calc((var(--nested-drawers)-var(--stack-progress))*var(--peek)))] [--stack-progress:clamp(0,var(--drawer-swipe-progress),1)] [--stack-scale-base:max(0,calc(1-(var(--nested-drawers)*var(--stack-step))))] [--stack-scale:clamp(0,calc(var(--stack-scale-base)+(var(--stack-step)*var(--stack-progress))),1)] [--stack-shrink:calc(1-var(--stack-scale))] [--stack-step:0.05]",
             // Transitions.
@@ -151,7 +185,7 @@ function DrawerContent({
             // Axis: x.
             "data-[swipe-axis=x]:inset-y-0 data-[swipe-axis=x]:flex-row",
             // Direction: down.
-            "data-[swipe-direction=down]:bottom-0 data-[swipe-direction=down]:origin-bottom data-[swipe-direction=down]:[--closed-transform:translate3d(0,calc(100%+var(--drawer-inset,0px)+2px),0)] data-[swipe-direction=down]:[--translate-y:calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y)-var(--stack-peek-offset)-(var(--stack-shrink)*var(--stack-height)))]",
+            "data-[swipe-direction=down]:bottom-(--drawer-keyboard,0px) data-[swipe-direction=down]:origin-bottom data-[swipe-direction=down]:[--closed-transform:translate3d(0,calc(100%+var(--drawer-inset,0px)+2px),0)] data-[swipe-direction=down]:[--translate-y:calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y)-var(--stack-peek-offset)-(var(--stack-shrink)*var(--stack-height)))]",
             // Direction: up.
             "data-[swipe-direction=up]:top-0 data-[swipe-direction=up]:origin-top data-[swipe-direction=up]:[--closed-transform:translate3d(0,calc(-100%-var(--drawer-inset,0px)-2px),0)] data-[swipe-direction=up]:[--translate-y:calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y)+var(--stack-peek-offset)+(var(--stack-shrink)*var(--stack-height)))]",
             // Direction: left.
@@ -160,6 +194,11 @@ function DrawerContent({
             "data-[swipe-direction=right]:right-0 data-[swipe-direction=right]:origin-right data-[swipe-direction=right]:[--closed-transform:translate3d(calc(100%+var(--drawer-inset,0px)+2px),0,0)] data-[swipe-direction=right]:[--translate-x:calc(var(--drawer-swipe-movement-x)-var(--stack-peek-offset)-(var(--stack-shrink)*100%))]",
             className
           )}
+          style={
+            typeof style === "function"
+              ? (state) => ({ ...keyboardStyle, ...style(state) })
+              : { ...keyboardStyle, ...style }
+          }
           {...props}
         >
           {showSwipeHandle && <DrawerSwipeHandle />}

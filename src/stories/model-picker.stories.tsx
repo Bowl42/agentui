@@ -31,6 +31,7 @@ import {
   type ModelPurpose,
 } from "@/components/model-picker"
 import { quiet, settled } from "@/stories/wait"
+import { touchFirst } from "@/stories/touch"
 
 const steps = [
   { value: "off", label: "Off" },
@@ -2004,5 +2005,56 @@ export const GroupInTrigger: Story = {
     // The model's name whole; the group cut short.
     await expect(name.scrollWidth).toBe(name.clientWidth)
     await expect(group.scrollWidth).toBeGreaterThan(group.clientWidth)
+  },
+}
+
+/**
+ * A touch-first screen wider than a phone (a tablet, an unfolded
+ * foldable): the picker opens as the phone's sheet across the screen,
+ * its search not focused, so no keyboard comes up over the list until
+ * the reader taps it.
+ */
+export const TouchTablet: Story = {
+  tags: ["!autodocs"],
+  beforeEach: () => touchFirst(),
+  play: async ({ canvas }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Model: Opus 5.5 · High" })
+    )
+    const dialog = await screen.findByRole("dialog", { name: "Model" })
+    // The sheet (a drawer), not an anchored popover.
+    const popup = dialog
+    await expect(popup).toHaveAttribute("data-swipe-direction", "down")
+    await waitFor(() =>
+      expect(Math.round(popup.getBoundingClientRect().width)).toBe(
+        window.innerWidth
+      )
+    )
+    await waitFor(() =>
+      expect(dialog).toContainElement(document.activeElement as HTMLElement)
+    )
+    await expect(document.activeElement!.matches("input, textarea")).toBe(false)
+  },
+}
+
+/**
+ * With an on-screen keyboard up, the sheet stands on it, as much
+ * shorter, so its last row can still be scrolled to.
+ */
+export const TouchKeyboard: Story = {
+  tags: ["!autodocs"],
+  beforeEach: () => touchFirst({ keyboard: 300 }),
+  play: async ({ canvas }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Model: Opus 5.5 · High" })
+    )
+    const dialog = await screen.findByRole("dialog", { name: "Model" })
+    const popup = dialog
+    await waitFor(() =>
+      expect(Math.round(popup.getBoundingClientRect().bottom)).toBe(
+        window.innerHeight - 300
+      )
+    )
+    await expect(popup.getBoundingClientRect().top).toBeGreaterThanOrEqual(0)
   },
 }

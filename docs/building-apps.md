@@ -891,6 +891,17 @@ screen. A `Combobox` stays anchored for that reason, under its input;
 `composer-select` and `model-picker` are sheets of their own, with a
 Done button. Tooltips do not open on touch.
 
+A touch-first screen (`useTouchFirst`: `(pointer: coarse)` or
+`(hover: none)`, whatever its width: a tablet, an unfolded foldable)
+has its keyboard on the screen. There no component focuses a text
+field as it opens (a picker's search, `FolderPickerPanel`'s
+`autoFocus`, a new browser tab's address): the keyboard comes up as the
+reader taps one. `composer-select` and `model-picker` open as their
+phone's sheet, across the screen, not anchored where the keyboard would
+cover them. With the keyboard up, a `Drawer` from the bottom stands on
+it (`visualViewport`), as much shorter, so its last row can be
+scrolled to. A desktop with a mouse is as before.
+
 ## Sizes and places the components keep
 
 What an app used to write at each use is the component's own:

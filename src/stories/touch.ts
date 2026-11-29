@@ -218,3 +218,48 @@ export function coarseLength(element: HTMLElement, property: string) {
   probe.remove()
   return size
 }
+
+/**
+ * A touch-first screen for a story (`beforeEach`), as the browser under
+ * test has a mouse: `(pointer: coarse), (hover: none)` matches. With
+ * `keyboard`, an on-screen keyboard that many px tall covers the foot of
+ * the window (`visualViewport`). Returns what puts them back.
+ */
+export function touchFirst({ keyboard = 0 }: { keyboard?: number } = {}) {
+  const matchMedia = window.matchMedia
+  window.matchMedia = (query: string) => {
+    const list = matchMedia.call(window, query)
+    if (query !== "(pointer: coarse), (hover: none)") return list
+    return new Proxy(list, {
+      get: (target, key) =>
+        key === "matches"
+          ? true
+          : typeof Reflect.get(target, key) === "function"
+            ? Reflect.get(target, key).bind(target)
+            : Reflect.get(target, key),
+    })
+  }
+  const viewport = Object.getOwnPropertyDescriptor(window, "visualViewport")
+  if (keyboard) {
+    const events = new EventTarget()
+    Object.defineProperty(window, "visualViewport", {
+      configurable: true,
+      value: Object.assign(events, {
+        get height() {
+          return window.innerHeight - keyboard
+        },
+        width: window.innerWidth,
+        offsetTop: 0,
+        offsetLeft: 0,
+        scale: 1,
+      }),
+    })
+  }
+  return () => {
+    window.matchMedia = matchMedia
+    if (keyboard) {
+      if (viewport) Object.defineProperty(window, "visualViewport", viewport)
+      else delete (window as { visualViewport?: unknown }).visualViewport
+    }
+  }
+}
