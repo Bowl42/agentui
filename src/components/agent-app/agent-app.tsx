@@ -29,6 +29,7 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
+import { CoverPageContainer } from "@/components/cover-page"
 import {
   ResizableHandle,
   ResizablePanel,
@@ -558,6 +559,12 @@ function AgentApp({
   labels?: Partial<AgentAppLabels>
 }) {
   const main = React.useRef<HTMLElement>(null)
+  // What a touch-first screen's pages (`CoverPage`) opened in it cover.
+  const [mainElement, setMainElement] = React.useState<HTMLElement | null>(null)
+  const mainRef = React.useCallback((element: HTMLElement | null) => {
+    main.current = element
+    setMainElement(element)
+  }, [])
   const coarse = useMedia(COARSE)
   // Until the reader drags it: the default, wider for a finger.
   const [dragged, setWidth] = React.useState<number | null>(null)
@@ -831,7 +838,7 @@ function AgentApp({
             {!railInSidebar && (rail ?? (folded && <RailColumn />))}
             {sidebar}
             <SidebarInset
-              ref={main}
+              ref={mainRef}
               id="agent-app-main"
               tabIndex={-1}
               // Floating on the sidebar's colour, with a hairline: in the dark
@@ -855,7 +862,9 @@ function AgentApp({
                     : "peer-data-[state=collapsed]:rounded-s-xl peer-data-[state=collapsed]:border-s")
               )}
             >
-              {children}
+              <CoverPageContainer container={mainElement}>
+                {children}
+              </CoverPageContainer>
             </SidebarInset>
           </SidebarProvider>
         </RailContext>

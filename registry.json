@@ -647,7 +647,8 @@
       ],
       "registryDependencies": [
         "Bowl42/agentui/button",
-        "Bowl42/agentui/use-overflow"
+        "Bowl42/agentui/use-overflow",
+        "Bowl42/agentui/use-visual-viewport"
       ],
       "files": [
         {
@@ -1229,7 +1230,8 @@
         "Bowl42/agentui/sidebar",
         "Bowl42/agentui/spinner",
         "Bowl42/agentui/tooltip",
-        "direction"
+        "direction",
+        "Bowl42/agentui/cover-page"
       ],
       "files": [
         {
@@ -1583,6 +1585,49 @@
       ]
     },
     {
+      "name": "cover-page",
+      "type": "registry:component",
+      "title": "Cover Page",
+      "description": "A page over its container (a pane, or the window) for a touch-first screen: a header that stays (back at the start, the title in the middle, an action at the end), a search under it, and what scrolls, ending at the on-screen keyboard's top edge. A modal dialog. `CoverPageContainer` sets the element the pages opened inside it cover; AgentApp's main pane is one.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "@hugeicons/react",
+        "@hugeicons/core-free-icons"
+      ],
+      "registryDependencies": [
+        "Bowl42/agentui/button",
+        "Bowl42/agentui/use-visual-viewport",
+        "Bowl42/agentui/use-overflow"
+      ],
+      "files": [
+        {
+          "path": "src/components/cover-page.tsx",
+          "type": "registry:component"
+        }
+      ]
+    },
+    {
+      "name": "field-dialog",
+      "type": "registry:component",
+      "title": "Field Dialog",
+      "description": "A dialog of a field or two and Save, e.g. a rename: a form, Enter saves. With a mouse, a dialog with Cancel and Save at its foot, its first field focused; on a touch-first screen nothing focused as it opens, a phone's a page over its pane with Cancel and Save in its header, a wider screen's a dialog in the middle of what the keyboard leaves.",
+      "dependencies": ["cn"],
+      "registryDependencies": [
+        "Bowl42/agentui/button",
+        "Bowl42/agentui/dialog",
+        "Bowl42/agentui/cover-page",
+        "Bowl42/agentui/use-mobile",
+        "Bowl42/agentui/use-touch-first"
+      ],
+      "files": [
+        {
+          "path": "src/components/field-dialog.tsx",
+          "type": "registry:component"
+        }
+      ]
+    },
+    {
       "name": "composer-select",
       "type": "registry:component",
       "title": "Composer Select",
@@ -1595,7 +1640,8 @@
         "Bowl42/agentui/popover",
         "Bowl42/agentui/use-mobile",
         "Bowl42/agentui/tooltip",
-        "Bowl42/agentui/use-touch-first"
+        "Bowl42/agentui/use-touch-first",
+        "Bowl42/agentui/cover-page"
       ],
       "files": [
         {
@@ -2226,6 +2272,7 @@
       "title": "Drawer",
       "description": "shadcn/ui's base-nova drawer, fixed: the grab handle is the 36x5 bar drawn (shadcn's is 96x4), and the overlay is a flat scrim, without the blur of the page behind it. From the bottom it is clear of the home indicator; DrawerContent's size is default, tall (to 1rem under the status bar) or full; on a short screen its footer's buttons are side by side. Its spacing on the 4px module (docs/grid.md). Its overlay and popup move together by the theme's motion-slide (400ms on --ease-slide; a release a share of it by the swipe's strength), one curve where they had two.",
       "dependencies": ["cn", "@base-ui/react"],
+      "registryDependencies": ["Bowl42/agentui/use-visual-viewport"],
       "files": [
         {
           "path": "src/components/ui/drawer.tsx",
@@ -2405,6 +2452,18 @@
       ]
     },
     {
+      "name": "use-visual-viewport",
+      "type": "registry:hook",
+      "title": "Use Visual Viewport",
+      "description": "What of the window is in sight with an on-screen keyboard up, as `position: fixed` sees it: the visual viewport's top inset, its bottom inset (the keyboard) and the window's height; insets 0 zoomed in. `useKeyboardInset` for the bottom alone. Read with useSyncExternalStore.",
+      "files": [
+        {
+          "path": "src/hooks/use-visual-viewport.ts",
+          "type": "registry:hook"
+        }
+      ]
+    },
+    {
       "name": "virtual-list",
       "type": "registry:component",
       "title": "Virtual List",
@@ -2511,7 +2570,8 @@
         "Bowl42/agentui/use-mobile",
         "Bowl42/agentui/field",
         "Bowl42/agentui/input",
-        "Bowl42/agentui/use-touch-first"
+        "Bowl42/agentui/use-touch-first",
+        "Bowl42/agentui/cover-page"
       ],
       "files": [
         {

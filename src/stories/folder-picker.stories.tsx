@@ -12,6 +12,7 @@ import {
   Home01Icon,
 } from "@hugeicons/core-free-icons"
 import { folderTree, loadFolder, updateFolder } from "@/stories/folder-tree"
+import { touchFirst } from "@/stories/touch"
 
 const places = [
   {
@@ -958,5 +959,50 @@ export const ColumnsResize: Story = {
     await userEvent.keyboard("{End}")
     await expect(handle).toHaveAttribute("aria-valuenow", "480")
     await expect(Math.round(column.getBoundingClientRect().width)).toBe(480)
+  },
+}
+
+/**
+ * On a touch-first screen, a page over the window: back (Cancel) at its
+ * header's start, the title, Choose at its end; the path field not
+ * focused. With the keyboard up it ends at the keyboard's top edge.
+ */
+export const TouchPage: Story = {
+  tags: ["!autodocs"],
+  parameters: { layout: "fullscreen" },
+  beforeEach: () => touchFirst({ keyboard: 300 }),
+  play: async ({ canvas, args }) => {
+    args.onChoose.mockClear()
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Choose folder…" })
+    )
+    const page = await screen.findByRole("dialog", { name: "Choose a folder" })
+    await expect(page).toHaveAttribute("data-slot", "folder-picker-page")
+    await waitFor(() => {
+      const box = page.getBoundingClientRect()
+      expect([box.top, box.width, Math.round(box.bottom)]).toEqual([
+        0,
+        window.innerWidth,
+        window.innerHeight - 300,
+      ])
+    })
+    await waitFor(() =>
+      expect(page).toContainElement(document.activeElement as HTMLElement)
+    )
+    await expect(document.activeElement!.matches("input")).toBe(false)
+    const header = page.querySelector("[data-slot=cover-page-header]")!
+    const choose = within(page).getByRole("button", { name: "Choose" })
+    await expect(header).toContainElement(choose)
+    // Back is the one Cancel.
+    await expect(
+      within(page).getAllByRole("button", { name: "Cancel" })
+    ).toHaveLength(1)
+    await userEvent.click(choose)
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Choose a folder" })
+      ).toBeNull()
+    )
+    await expect(args.onChoose).toHaveBeenCalledTimes(1)
   },
 }

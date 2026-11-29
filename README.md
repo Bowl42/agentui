@@ -169,15 +169,17 @@ For a side panel, or over the whole window.
 
 ### Hooks and helpers
 
-| Item                | What it is                                                                           |
-| ------------------- | ------------------------------------------------------------------------------------ |
-| `use-fold`          | Whether a part of a conversation is open, by the app's rule and the reader's choice. |
-| `use-follow-end`    | Keeps a growing element scrolled to its end until the reader scrolls away.           |
-| `use-overflow`      | Whether an element's content overflows it.                                           |
-| `use-shimmer-pause` | Pauses shimmering text while it is out of view.                                      |
-| `phone-sheet`       | Opens menus, popovers and selects as a sheet from the bottom on a phone.             |
-| `zoom`              | The zoom steps the viewers share.                                                    |
-| `check-grid`        | A script that lists what in an app's code is off the grid.                           |
+| Item                | What it is                                                                                |
+| ------------------- | ----------------------------------------------------------------------------------------- |
+| `use-fold`          | Whether a part of a conversation is open, by the app's rule and the reader's choice.      |
+| `use-follow-end`    | Keeps a growing element scrolled to its end until the reader scrolls away.                |
+| `use-overflow`      | Whether an element's content overflows it.                                                |
+| `use-shimmer-pause` | Pauses shimmering text while it is out of view.                                           |
+| `phone-sheet`       | Opens menus, popovers and selects as a sheet from the bottom on a phone.                  |
+| `cover-page`        | A page over its pane on a touch-first screen: a header, a search, a list to the keyboard. |
+| `field-dialog`      | A dialog of a field or two and Save (a rename); a page on a touch-first phone.            |
+| `zoom`              | The zoom steps the viewers share.                                                         |
+| `check-grid`        | A script that lists what in an app's code is off the grid.                                |
 
 ### Fixed shadcn components
 

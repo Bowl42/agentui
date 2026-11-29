@@ -13,6 +13,15 @@ import {
 
 import { Button } from "@/components/ui/button"
 import {
+  CoverPage,
+  CoverPageBack,
+  CoverPageBody,
+  CoverPageContent,
+  CoverPageHeader,
+  CoverPageTitle,
+  CoverPageTrigger,
+} from "@/components/cover-page"
+import {
   Drawer,
   DrawerClose,
   DrawerContent,
@@ -50,6 +59,8 @@ type ComposerSelectContextValue = {
   phone: boolean
   /** A touch-first screen: no text field takes the focus as it opens. */
   touch: boolean
+  /** A page over its pane, on a touch-first screen, for `page`. */
+  page: boolean
   /** Its trigger, which the popover keeps clear of the composer by. */
   trigger: React.RefObject<HTMLButtonElement | null>
   value: string | null
@@ -78,8 +89,9 @@ function useComposerSelect() {
  * A choice of one from a composer's toolbar: a mode, an agent, a model.
  * Its trigger says the choice; its list opens over the composer, or as a
  * sheet from the bottom on a phone, with a title and Done; choosing an
- * item closes it. The items are the app's, a label and a description
- * each.
+ * item closes it. On a touch-first screen, with `page`, a `CoverPage`
+ * over its pane instead: for a list with a search, or a long one. The
+ * items are the app's, a label and a description each.
  */
 function ComposerSelect({
   value = null,
@@ -87,6 +99,7 @@ function ComposerSelect({
   open: openProp,
   defaultOpen = false,
   onOpenChange,
+  page: pageProp = false,
   children,
 }: {
   /** The item chosen, by its `value`. */
@@ -99,10 +112,18 @@ function ComposerSelect({
    * `ModelPicker`, may take Escape ("escape-key") back a page instead.
    */
   onOpenChange?: (open: boolean, reason: ComposerSelectOpenReason) => void
+  /**
+   * On a touch-first screen, a page over its pane (`CoverPage`), its
+   * search staying under its header and its list ending at the
+   * keyboard, rather than a sheet: for a list with a search, or a long
+   * one. A short choice (a mode, an effort) stays a sheet.
+   */
+  page?: boolean
   children: React.ReactNode
 }) {
   const touch = useTouchFirst()
   const phone = useIsMobile() || touch
+  const page = touch && pageProp
   const trigger = React.useRef<HTMLButtonElement>(null)
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen)
   const open = openProp ?? uncontrolledOpen
@@ -114,6 +135,7 @@ function ComposerSelect({
   const context: ComposerSelectContextValue = {
     phone,
     touch,
+    page,
     trigger,
     value,
     choose: (next) => {
@@ -126,7 +148,14 @@ function ComposerSelect({
   }
   return (
     <ComposerSelectContext value={context}>
-      {phone ? (
+      {page ? (
+        <CoverPage
+          open={open}
+          onOpenChange={(next, details) => setOpen(next, details.reason)}
+        >
+          {children}
+        </CoverPage>
+      ) : phone ? (
         // A sheet, with a handle to swipe it away by.
         <Drawer
           showSwipeHandle
@@ -248,9 +277,13 @@ function ComposerSelectTrigger({
    */
   tooltip?: React.ReactNode
 }) {
-  const { phone, trigger, show, title } = useComposerSelect()
+  const { phone, page, trigger, show, title } = useComposerSelect()
   const sheet = React.useContext(InputGroupSheetContext)
-  const Trigger = phone ? DrawerTrigger : PopoverTrigger
+  const Trigger = page
+    ? CoverPageTrigger
+    : phone
+      ? DrawerTrigger
+      : PopoverTrigger
   const button = (
     <Button
       ref={trigger}
@@ -355,6 +388,7 @@ function ComposerSelectValue({
 function ComposerSelectContent({
   title,
   doneLabel = "Done",
+  backLabel = "Back",
   initialFocus,
   footer,
   className,
@@ -364,6 +398,8 @@ function ComposerSelectContent({
   title: string
   /** The sheet's button that closes it, on a phone. */
   doneLabel?: string
+  /** The page's button that closes it, its arrow's name (`page`). */
+  backLabel?: string
   /**
    * Under the list, past a hairline, kept in sight while the list
    * scrolls: a line of small grey text about the choice, with a link or
@@ -379,7 +415,7 @@ function ComposerSelectContent({
   className?: string
   children: React.ReactNode
 }) {
-  const { phone, touch, trigger, setTitle } = useComposerSelect()
+  const { phone, page, touch, trigger, setTitle } = useComposerSelect()
   const body = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => setTitle(title), [setTitle, title])
   // On a touch-first screen, never a text field: its keyboard would come
@@ -407,6 +443,27 @@ function ComposerSelectContent({
     )
   }
 
+  if (page) {
+    return (
+      <CoverPageContent
+        data-slot="composer-select-content"
+        initialFocus={focus}
+      >
+        <CoverPageHeader>
+          <CoverPageBack label={backLabel} />
+          <CoverPageTitle>{title}</CoverPageTitle>
+        </CoverPageHeader>
+        <CoverPageBody ref={body} tabIndex={-1}>
+          {children}
+        </CoverPageBody>
+        {footer !== undefined && (
+          <ComposerSelectFooter className="px-4 py-3">
+            {footer}
+          </ComposerSelectFooter>
+        )}
+      </CoverPageContent>
+    )
+  }
   if (phone) {
     return (
       <DrawerContent data-slot="composer-select-content" initialFocus={focus}>

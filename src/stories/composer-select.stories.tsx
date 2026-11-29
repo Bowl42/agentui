@@ -55,8 +55,11 @@ function Demo({
   onValueChange,
   more = 0,
   popups,
+  page = false,
 }: {
   onValueChange: (value: string) => void
+  /** A page over the window on a touch-first screen, not a sheet. */
+  page?: boolean
   /** Modes past the three, for a list longer than the room above. */
   more?: number
   popups?: "composer" | "trigger"
@@ -78,6 +81,7 @@ function Demo({
         <ComposerEditor aria-label="Message" placeholder="Ask anything" />
         <ComposerToolbar>
           <ComposerSelect
+            page={page}
             value={mode}
             onValueChange={(next) => {
               onValueChange(next)
@@ -842,5 +846,52 @@ export const TouchTabletModes: Story = {
     await expect(sheet.getBoundingClientRect().width).toBe(
       document.documentElement.clientWidth
     )
+  },
+}
+
+/**
+ * `page`, on a touch-first screen with the keyboard up: a page over the
+ * window, back and the title in its header, the search under it, not
+ * focused; the list ends at the keyboard and scrolls under the search.
+ * Choosing closes it.
+ */
+export const TouchPage: Story = {
+  tags: ["!autodocs"],
+  parameters: { layout: "fullscreen" },
+  args: { more: 30, page: true },
+  beforeEach: () => touchFirst({ keyboard: 300 }),
+  play: async ({ canvas, args }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Mode: Agent" }))
+    const page = await screen.findByRole("dialog", { name: "Mode" })
+    await waitFor(() => {
+      const box = page.getBoundingClientRect()
+      expect([box.top, box.width, Math.round(box.bottom)]).toEqual([
+        0,
+        window.innerWidth,
+        window.innerHeight - 300,
+      ])
+    })
+    await expect(
+      page.querySelector("[data-slot=cover-page-header]")
+    ).toHaveTextContent("Mode")
+    const search = within(page).getByRole("searchbox", { name: "Search" })
+    await waitFor(() =>
+      expect(document.activeElement).toHaveAttribute("aria-selected", "true")
+    )
+    const at = search.getBoundingClientRect().top
+    const body = page.querySelector<HTMLElement>("[data-slot=cover-page-body]")!
+    body.scrollTop = body.scrollHeight
+    await expect(body.scrollTop).toBeGreaterThan(0)
+    await expect(search.getBoundingClientRect().top).toBe(at)
+    // The last item in sight, above the keyboard.
+    const last = within(page).getByRole("option", { name: /^Mode 30/ })
+    await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      window.innerHeight - 300
+    )
+    await userEvent.click(last)
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Mode" })).toBeNull()
+    )
+    await expect(args.onValueChange).toHaveBeenLastCalledWith("mode-30")
   },
 }

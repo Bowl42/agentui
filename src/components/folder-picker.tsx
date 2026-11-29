@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { createPortal } from "react-dom"
 import { cn } from "cn"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Folder01Icon, FolderAddIcon } from "@hugeicons/core-free-icons"
@@ -17,6 +18,15 @@ import {
   type ViewerPathSegment,
 } from "@/components/viewer"
 import { Button } from "@/components/ui/button"
+import {
+  CoverPage,
+  CoverPageAction,
+  CoverPageBack,
+  CoverPageBody,
+  CoverPageContent,
+  CoverPageHeader,
+  CoverPageTitle,
+} from "@/components/cover-page"
 import {
   Dialog,
   DialogContent,
@@ -919,7 +929,22 @@ function FolderPickerPanel({
   )
 }
 
-/** `FolderPickerPanel` in a dialog: the whole screen on a phone. */
+/** Its children in `target`, once there is one: a header's action. */
+function Into({
+  target,
+  children,
+}: {
+  target: HTMLElement | null
+  children?: React.ReactNode
+}) {
+  return target ? createPortal(children, target) : null
+}
+
+/**
+ * `FolderPickerPanel` in a dialog: the whole screen on a phone. On a
+ * touch-first screen a page over its pane (`CoverPage`): back at its
+ * header's start, Choose at its end.
+ */
 function FolderPicker({
   open,
   onOpenChange,
@@ -934,6 +959,37 @@ function FolderPicker({
 }) {
   const popup = React.useRef<HTMLDivElement>(null)
   const touch = useTouchFirst()
+  const [action, setAction] = React.useState<HTMLDivElement | null>(null)
+  const heading = title ?? props.labels?.title ?? defaultLabels.title
+  if (touch)
+    return (
+      <CoverPage open={open} onOpenChange={onOpenChange}>
+        <CoverPageContent
+          ref={popup}
+          data-slot="folder-picker-page"
+          // The page, the keyboard not up at once.
+          initialFocus={popup}
+        >
+          <CoverPageHeader>
+            <CoverPageBack
+              label={props.labels?.cancel ?? defaultLabels.cancel}
+            />
+            <CoverPageTitle>{heading}</CoverPageTitle>
+            <CoverPageAction ref={setAction} />
+          </CoverPageHeader>
+          <CoverPageBody className="flex flex-col gap-3 p-4">
+            {description && (
+              <p className="text-sm text-muted-foreground">{description}</p>
+            )}
+            <FolderPickerPanel
+              {...props}
+              className={cn("flex-1", props.className)}
+              footer={<Into target={action} />}
+            />
+          </CoverPageBody>
+        </CoverPageContent>
+      </CoverPage>
+    )
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -951,9 +1007,7 @@ function FolderPicker({
         size="wide"
       >
         <DialogHeader>
-          <DialogTitle>
-            {title ?? props.labels?.title ?? defaultLabels.title}
-          </DialogTitle>
+          <DialogTitle>{heading}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <FolderPickerPanel

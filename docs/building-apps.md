@@ -896,12 +896,49 @@ A touch-first screen (`useTouchFirst`: `(pointer: coarse)` or
 has its keyboard on the screen. There no component focuses a text
 field as it opens (a picker's search, `FolderPickerPanel`'s
 `autoFocus`, a new browser tab's address): the keyboard comes up as the
-reader taps one. `composer-select` and `model-picker` open as their
-phone's sheet, across the screen, not anchored where the keyboard would
-cover them; `ComposerSelectContent`'s `className` (a width, say) is the
-popup's only, never the sheet's. With the keyboard up, a `Drawer` from the bottom stands on
-it (`visualViewport`), as much shorter, so its last row can be
-scrolled to. A desktop with a mouse is as before.
+reader taps one. What has a search, a text field or a long list opens
+as a page over its pane (`cover-page`): `model-picker`, `folder-picker`'s
+dialog, a `ComposerSelect` given `page` (give it to one with a search),
+and a `field-dialog` on a phone. Its header stays (back at the start,
+the title in the middle, an action such as Done or Save at the end), a
+search stays under it, and what scrolls ends at the keyboard's top edge
+(`visualViewport`), so nothing moves as the keyboard comes and goes.
+The pane is the nearest `CoverPageContainer`'s element: `AgentApp`'s
+main pane, so on a tablet the sidebar stays beside; the window outside
+one. A short choice stays a sheet from the bottom: a `ComposerSelect`
+without `page` (a mode, an effort), the one-line composer's `+`, a
+confirmation. `ComposerSelectContent`'s `className` (a width, say) is
+the popup's only, never the sheet's or the page's. With the keyboard
+up, a `Drawer` from the bottom stands on it, as much shorter, so its
+last row can be scrolled to; a `Dialog` sits in the middle of what the
+keyboard leaves in sight, no taller (a phone's sheet stands on it). A
+desktop with a mouse is as before.
+
+For a dialog of a field or two, e.g. a rename, use `FieldDialog`: a
+form (Enter saves), Cancel and Save, its first field focused with a
+mouse. On a touch-first phone it is a page with Cancel and Save in its
+header; on a wider touch-first screen a dialog above the keyboard.
+
+```tsx
+<FieldDialog
+  open={open}
+  onOpenChange={setOpen}
+  title="Rename conversation"
+  canSave={name.trim() !== ""}
+  onSave={() => rename(name).then(() => setOpen(false))}
+>
+  <Field>
+    <FieldLabel htmlFor="name">Name</FieldLabel>
+    <Input id="name" value={name} onChange={(e) => setName(e.target.value)} />
+  </Field>
+</FieldDialog>
+```
+
+A page of the app's own is `CoverPage` with `CoverPageContent`,
+`CoverPageHeader` (`CoverPageBack`, `CoverPageTitle`,
+`CoverPageAction`), `CoverPageSearch` and `CoverPageBody`; it is a
+modal dialog, Escape and back close it. `CoverPageContainer` sets the
+pane for the pages opened inside it, or `container` one page's.
 
 ## Sizes and places the components keep
 
@@ -1873,6 +1910,7 @@ sending.
   A second finger or the touch taken by the system drops it; the page
   hidden or the window left puts its words in the text, not sent; let
   go before the microphone opened, nothing is recorded.
+
 - However a take ends (Done, let go, sent, Cancel, Escape, at
   `maxDuration`, a failed one cancelled), the editor has the focus
   again, the caret after the words it put in or where it was, unless
@@ -1905,6 +1943,7 @@ sending.
   sent. With several composers mounted (a main one and a side panel's)
   each with the key, the one with the focus answers it, else the one
   that last had it, else the first mounted.
+
 - To choose what it records from (a reader whose default input is
   silent or virtual, a loopback driver, a headset unplugged), give it
   `inputs`: a chevron beside the mic, a split button, opens them, the
@@ -2168,7 +2207,9 @@ A choice of one from the composer's toolbar: a mode, an agent, a
 profile. The trigger says the choice; the items are a label, a line of
 description, a detail at the end and a tick on the one chosen. It opens
 over the composer, and on a phone (below `sm`, 640px) as a sheet from the
-bottom with its `title` and Done. Arrow keys move, Enter, Space or a
+bottom with its `title` and Done. With `page`, on a touch-first screen,
+a page over its pane instead (see "Menus and popovers on a phone"): for
+a list with a search, or a long one. Arrow keys move, Enter, Space or a
 click chooses and closes, and the focus goes back to the trigger.
 
 ```tsx
@@ -2827,7 +2868,12 @@ greys; every word is the app's.
   <UsageMeterBreakdown
     label="Plan limits"
     rings={[
-      { label: "Weekly", value: 41, valueText: "41% used", detail: "Resets Mon 09:00" },
+      {
+        label: "Weekly",
+        value: 41,
+        valueText: "41% used",
+        detail: "Resets Mon 09:00",
+      },
       { label: "5 hours", value: 78, valueText: "78% used", tone: "warning" },
     ]}
   />

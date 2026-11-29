@@ -2009,10 +2009,9 @@ export const GroupInTrigger: Story = {
 }
 
 /**
- * A touch-first screen wider than a phone (a tablet, an unfolded
- * foldable): the picker opens as the phone's sheet across the screen,
- * its search not focused, so no keyboard comes up over the list until
- * the reader taps it.
+ * On a touch-first screen of any width (a tablet), a page over the
+ * window: a header with back and the title, the search under it, not
+ * focused (no keyboard over the list); back closes it.
  */
 export const TouchTablet: Story = {
   tags: ["!autodocs"],
@@ -2021,25 +2020,36 @@ export const TouchTablet: Story = {
     await userEvent.click(
       canvas.getByRole("button", { name: "Model: Opus 5.5 · High" })
     )
-    const dialog = await screen.findByRole("dialog", { name: "Model" })
-    // The sheet (a drawer), not an anchored popover.
-    const popup = dialog
-    await expect(popup).toHaveAttribute("data-swipe-direction", "down")
+    const page = await screen.findByRole("dialog", { name: "Model" })
+    await expect(page).toHaveAttribute("data-slot", "composer-select-content")
+    await waitFor(() => {
+      const box = page.getBoundingClientRect()
+      expect([box.top, box.left, box.width, box.height]).toEqual([
+        0,
+        0,
+        window.innerWidth,
+        window.innerHeight,
+      ])
+    })
     await waitFor(() =>
-      expect(Math.round(popup.getBoundingClientRect().width)).toBe(
-        window.innerWidth
-      )
+      expect(
+        within(page).getByRole("combobox", { name: "Search models" })
+      ).toBeVisible()
     )
     await waitFor(() =>
-      expect(dialog).toContainElement(document.activeElement as HTMLElement)
+      expect(page).toContainElement(document.activeElement as HTMLElement)
     )
     await expect(document.activeElement!.matches("input, textarea")).toBe(false)
+    await userEvent.click(within(page).getByRole("button", { name: "Back" }))
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Model" })).toBeNull()
+    )
   },
 }
 
 /**
- * With an on-screen keyboard up, the sheet stands on it, as much
- * shorter, so its last row can still be scrolled to.
+ * With an on-screen keyboard up, the page ends at its top edge, its
+ * header and search where they were, so its last row can be scrolled to.
  */
 export const TouchKeyboard: Story = {
   tags: ["!autodocs"],
@@ -2048,13 +2058,18 @@ export const TouchKeyboard: Story = {
     await userEvent.click(
       canvas.getByRole("button", { name: "Model: Opus 5.5 · High" })
     )
-    const dialog = await screen.findByRole("dialog", { name: "Model" })
-    const popup = dialog
+    const page = await screen.findByRole("dialog", { name: "Model" })
     await waitFor(() =>
-      expect(Math.round(popup.getBoundingClientRect().bottom)).toBe(
+      expect(Math.round(page.getBoundingClientRect().bottom)).toBe(
         window.innerHeight - 300
       )
     )
-    await expect(popup.getBoundingClientRect().top).toBeGreaterThanOrEqual(0)
+    await expect(page.getBoundingClientRect().top).toBe(0)
+    const search = within(page).getByRole("combobox", { name: "Search models" })
+    const at = search.getBoundingClientRect().top
+    // Scrolled to its foot, the search stays.
+    const body = page.querySelector<HTMLElement>("[data-slot=cover-page-body]")!
+    body.scrollTop = body.scrollHeight
+    await expect(search.getBoundingClientRect().top).toBe(at)
   },
 }

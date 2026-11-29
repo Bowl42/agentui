@@ -4,6 +4,8 @@ import * as React from "react"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { cn } from "cn"
 
+import { useKeyboardInset } from "@/hooks/use-visual-viewport"
+
 type DrawerContextProps = {
   hasSnapPoints: boolean
   modal: DrawerPrimitive.Root.Props["modal"]
@@ -97,33 +99,6 @@ function DrawerSwipeHandle({
       {...props}
     />
   )
-}
-
-// agentui: how much of the screen's foot an on-screen keyboard covers,
-// in px: the layout viewport's bottom below the visual one's (iOS, and
-// Android unless the page resizes for it). 0 zoomed in, where the
-// visual viewport is smaller for that.
-function subscribeKeyboard(onChange: () => void) {
-  const viewport = window.visualViewport
-  viewport?.addEventListener("resize", onChange)
-  viewport?.addEventListener("scroll", onChange)
-  return () => {
-    viewport?.removeEventListener("resize", onChange)
-    viewport?.removeEventListener("scroll", onChange)
-  }
-}
-
-function keyboardInset() {
-  const viewport = window.visualViewport
-  if (!viewport || viewport.scale > 1) return 0
-  return Math.max(
-    0,
-    Math.round(window.innerHeight - viewport.height - viewport.offsetTop)
-  )
-}
-
-function useKeyboardInset() {
-  return React.useSyncExternalStore(subscribeKeyboard, keyboardInset, () => 0)
 }
 
 function DrawerContent({

@@ -6,6 +6,7 @@ import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 import { useOverflow } from "@/hooks/use-overflow"
+import { useVisualViewport } from "@/hooks/use-visual-viewport"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Cancel01Icon } from "@hugeicons/core-free-icons"
 
@@ -48,6 +49,7 @@ function DialogContent({
   closeLabel = "Close",
   size = "default",
   sheet = true,
+  style,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
@@ -70,17 +72,30 @@ function DialogContent({
    */
   sheet?: boolean
 }) {
+  // agentui: with an on-screen keyboard up, in the middle of what it
+  // leaves in sight, no taller; a phone's sheet stands on it.
+  const viewport = useVisualViewport()
+  const keyboardStyle = {
+    "--dialog-viewport-top": `${viewport.top}px`,
+    "--dialog-keyboard": `${viewport.bottom}px`,
+  } as React.CSSProperties
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         data-size={size}
+        data-keyboard={viewport.bottom > 0 ? "" : undefined}
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 flex w-full flex-col max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 motion-pop outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-[calc(50%+(var(--dialog-viewport-top)-var(--dialog-keyboard))/2)] left-1/2 z-50 flex w-full flex-col max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 motion-pop outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           // agentui: its title clear of the close button, on its line.
           "has-[>[data-slot=dialog-close]]:[&>[data-slot=dialog-header]>[data-slot=dialog-title]]:pe-8",
           size === "default" && sheet && dialogPhoneSheet,
+          size === "default" &&
+            "data-keyboard:max-h-[calc(100%-var(--dialog-viewport-top)-var(--dialog-keyboard)-2rem)]",
+          size === "default" &&
+            sheet &&
+            "max-sm:bottom-(--dialog-keyboard) max-sm:data-keyboard:max-h-[calc(100%-var(--dialog-viewport-top)-var(--dialog-keyboard)-1rem)] max-sm:data-keyboard:pb-4",
           // A fixed height's (wide, full) lays its footer out at its
           // foot; sticky there would hold to the page's scrollport.
           size === "default" && dialogStickyFooter["dialog-footer"],
@@ -92,6 +107,11 @@ function DialogContent({
             "sm:inset-8 sm:m-auto sm:h-auto sm:max-h-none sm:w-auto sm:max-w-none sm:translate-0",
           className
         )}
+        style={
+          typeof style === "function"
+            ? (state) => ({ ...keyboardStyle, ...style(state) })
+            : { ...keyboardStyle, ...style }
+        }
         {...props}
       >
         {children}

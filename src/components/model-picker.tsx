@@ -964,7 +964,8 @@ function ModelPicker({
 }) {
   const labels = { ...defaultLabels, ...labelsProp }
   // A sheet, as on a phone, on any touch-first screen: anchored, the
-  // keyboard would cover it.
+  // keyboard would cover it. There a page over its pane, in fact: its
+  // search stays under its header, its list ends at the keyboard.
   const touch = useTouchFirst()
   const mobile = useIsMobile() || touch
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen)
@@ -1312,7 +1313,7 @@ function ModelPicker({
       className={cn(
         "border-t bg-popover p-1",
         // Kept in view at the pane's bottom as its list scrolls.
-        !single && !mobile && "sticky bottom-0"
+        ((!single && !mobile) || touch) && "sticky bottom-0"
       )}
       onSubmit={(event) => {
         event.preventDefault()
@@ -1407,7 +1408,12 @@ function ModelPicker({
             <Command
               label={flat ? labels.title : labels.search}
               shouldFilter={false}
-              className={searchLook}
+              className={cn(
+                searchLook,
+                // On a page, the search stays as the page scrolls.
+                touch &&
+                  "overflow-visible [&_[data-slot=command-input-wrapper]]:sticky [&_[data-slot=command-input-wrapper]]:top-0 [&_[data-slot=command-input-wrapper]]:z-10 [&_[data-slot=command-input-wrapper]]:bg-popover"
+              )}
               // Controlled, for cmdk to say when the highlight moves.
               value={highlight}
               onValueChange={(next) => {
@@ -1673,7 +1679,9 @@ function ModelPicker({
                         // Named, not cmdk's "Suggestions".
                         label={labels.title}
                         className={
-                          !single && !mobile ? "max-h-none" : "max-h-80"
+                          (!single && !mobile) || touch
+                            ? "max-h-none"
+                            : "max-h-80"
                         }
                       >
                         {!busy && !error && (
@@ -2133,7 +2141,7 @@ function ModelPicker({
   // A ComposerSelect: on a phone, a sheet from the bottom with the same
   // pages and horizontal group tabs.
   return (
-    <ComposerSelect open={open} onOpenChange={onPopupOpenChange}>
+    <ComposerSelect page open={open} onOpenChange={onPopupOpenChange}>
       <ComposerSelectTrigger
         data-slot="model-picker"
         data-unavailable={unavailable ? "" : undefined}
@@ -2207,6 +2215,7 @@ function ModelPicker({
       <ComposerSelectContent
         title={labels.title}
         doneLabel={labels.done}
+        backLabel={labels.back}
         // Every page as wide: one popup whose content turns. One list as
         // wide as one group's. The sheet is the screen's width.
         className={mainSingle || mainFlat ? "w-84" : "w-120"}
