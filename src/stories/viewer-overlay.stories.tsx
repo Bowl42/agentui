@@ -366,6 +366,77 @@ export const OverTitlebar: Story = {
   },
 }
 
+/** A host's system row shared with the system's status items, set. */
+const inASystemRow = {
+  beforeEach: () => {
+    const root = document.documentElement.style
+    root.setProperty("--agent-app-titlebar", "52px")
+    root.setProperty("--agent-app-titlebar-top", "8px")
+    root.setProperty("--agent-app-titlebar-end", "120px")
+    return () => {
+      root.removeProperty("--agent-app-titlebar")
+      root.removeProperty("--agent-app-titlebar-top")
+      root.removeProperty("--agent-app-titlebar-end")
+    }
+  },
+}
+
+/** Where the row's content is: below its top offset, clear of the end. */
+async function inTheRow(row: HTMLElement, close: HTMLElement) {
+  const box = row.getBoundingClientRect()
+  await expect(box.height).toBe(52)
+  await expect(getComputedStyle(row).paddingTop).toBe("8px")
+  const button = close.getBoundingClientRect()
+  await expect(button.right).toBeLessThanOrEqual(window.innerWidth - 120)
+  // In the middle of what is under the offset.
+  await expect(
+    Math.abs(button.top + button.height / 2 - (8 + (52 - 8) / 2))
+  ).toBeLessThanOrEqual(1)
+}
+
+/**
+ * In a system row a host shares with the system's status items (the
+ * clock at its start, status icons at its end): the top row as tall as
+ * it (`--agent-app-titlebar`), its content past its top offset
+ * (`--agent-app-titlebar-top`), Close clear of the status icons
+ * (`--agent-app-titlebar-end`); the strip's top as tall.
+ */
+export const InASystemRow: Story = {
+  ...inASystemRow,
+  tags: ["!autodocs"],
+  play: async ({ canvas }) => {
+    const dialog = await openOverlay(canvas)
+    await quiet(dialog)
+    const toolbar = await waitFor(() =>
+      dialog.querySelector<HTMLElement>("[data-slot=viewer-toolbar]")!
+    )
+    await inTheRow(
+      toolbar,
+      within(toolbar).getByRole("button", { name: "Close" })
+    )
+    await expect(
+      dialog
+        .querySelector("[data-slot=viewer-overlay-items-top]")!
+        .getBoundingClientRect().height
+    ).toBe(52)
+  },
+}
+
+/** The same with the overlay's own row, the viewer without a toolbar. */
+export const InASystemRowOwnRow: Story = {
+  ...inASystemRow,
+  tags: ["!autodocs"],
+  args: { frame: false, withDock: false },
+  play: async ({ canvas }) => {
+    const dialog = await openOverlay(canvas)
+    await quiet(dialog)
+    const row = dialog.querySelector<HTMLElement>(
+      "[data-slot=viewer-overlay-bar]"
+    )!
+    await inTheRow(row, within(row).getByRole("button", { name: "Close" }))
+  },
+}
+
 /**
  * On a phone: to the window's edges, no strip; the buttons by the
  * viewer's sides go through them.

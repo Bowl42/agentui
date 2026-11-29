@@ -104,14 +104,28 @@ function useCoverPlace(container: HTMLElement | null) {
     box ? box.top + box.height : height,
     height - viewport.bottom
   )
+  const left = box?.left ?? 0
+  const width = box?.width ?? (typeof window === "undefined" ? 0 : innerWidth)
+  // At the window's top, its header in a system row it may share with
+  // the system's status items (a host's shell): past the row's top
+  // (`--agent-app-titlebar-top`, else the safe area's), and, at the
+  // window's end too, clear of their items (`--agent-app-titlebar-end`).
+  const atEnd =
+    top <= 0 &&
+    (typeof window === "undefined" || left + width >= innerWidth - 1)
   const place: React.CSSProperties = {
     top,
-    left: box?.left ?? 0,
+    left,
     width: box?.width ?? "100%",
     height: Math.max(0, bottom - top),
     // A card's corners, as the pane's.
     ...(box ? { borderRadius: box.radius } : {}),
-    paddingTop: `max(0px, calc(env(safe-area-inset-top, 0px) - ${top}px))`,
+    ...(atEnd
+      ? ({
+          "--cover-page-end": "var(--agent-app-titlebar-end, 0px)",
+        } as React.CSSProperties)
+      : {}),
+    paddingTop: `max(0px, calc(var(--agent-app-titlebar-top, env(safe-area-inset-top, 0px)) - ${top}px))`,
     paddingBottom: `max(0px, calc(env(safe-area-inset-bottom, 0px) - ${height - bottom}px))`,
   }
   return { place, keyboard: viewport.bottom > 0 }
@@ -185,7 +199,9 @@ function CoverPageHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="cover-page-header"
       className={cn(
-        "grid h-14 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 border-b px-2",
+        "grid h-14 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 border-b ps-2",
+        // Clear of a system's status items at the window's top end.
+        "pe-[calc(var(--cover-page-end,0px)+--spacing(2))]",
         className
       )}
       {...props}
