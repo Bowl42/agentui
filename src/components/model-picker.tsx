@@ -6,6 +6,7 @@ import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "cn"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
+  AiChipIcon,
   Alert02Icon,
   ArrowDown01Icon,
   PinIcon,
@@ -1016,12 +1017,13 @@ function ModelPicker({
   const list = React.useRef<HTMLDivElement>(null)
   const selected = value === null ? undefined : byId.get(value)?.model
   // The chosen model's group's mark, for the trigger: the first with it.
-  const selectedIcon =
-    showGroupIcon && value !== null
-      ? allGroups.find((group) =>
+  const groupIcon =
+    value === null
+      ? undefined
+      : allGroups.find((group) =>
           group.models.some((model) => model.id === value)
         )?.icon
-      : undefined
+  const selectedIcon = showGroupIcon ? groupIcon : undefined
   const selectedGroup =
     showGroup && value !== null
       ? allGroups.find((group) =>
@@ -2136,6 +2138,11 @@ function ModelPicker({
         data-slot="model-picker"
         data-unavailable={unavailable ? "" : undefined}
         aria-label={labels.trigger(shown)}
+        // Its row in a one-line composer's sheet: the group's mark, else
+        // a model's.
+        rowIcon={
+          groupIcon ?? <HugeiconsIcon icon={AiChipIcon} strokeWidth={2} />
+        }
         // Its name and the key that opens it, the app's.
         {...(shortcut
           ? {
@@ -2200,16 +2207,11 @@ function ModelPicker({
       <ComposerSelectContent
         title={labels.title}
         doneLabel={labels.done}
-        // Not on a phone, where the keyboard would cover the list, and the
-        // sheet is as wide as the screen.
-        {...(mobile
-          ? {}
-          : {
-              initialFocus: mainFlat ? list : search,
-              // Every page as wide: one popup whose content turns.
-              // One list as wide as one group's.
-              className: mainSingle || mainFlat ? "w-84" : "w-120",
-            })}
+        // Every page as wide: one popup whose content turns. One list as
+        // wide as one group's. The sheet is the screen's width.
+        className={mainSingle || mainFlat ? "w-84" : "w-120"}
+        // Not on a phone, where the keyboard would cover the list.
+        {...(mobile ? {} : { initialFocus: mainFlat ? list : search })}
       >
         {body}
       </ComposerSelectContent>

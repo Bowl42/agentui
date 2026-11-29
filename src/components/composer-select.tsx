@@ -232,10 +232,16 @@ function ComposerSelectTrigger({
   children,
   chevron = true,
   tooltip,
+  rowIcon,
   ...props
 }: Omit<React.ComponentProps<typeof Button>, "render"> & {
   /** Whether a chevron follows the choice. */
   chevron?: boolean
+  /**
+   * In a composer folded to one line, the icon before what it sets in
+   * its row of the sheet, as the other rows have; else a blank as wide.
+   */
+  rowIcon?: React.ReactNode
   /**
    * A tooltip over it where a pointer rests, e.g. its name and the key
    * that opens it; none on a touch screen.
@@ -282,7 +288,12 @@ function ComposerSelectTrigger({
           }}
         >
           {/* Its words where the other rows' are, past their icons. */}
-          <span aria-hidden className="size-5 shrink-0" />
+          <span
+            aria-hidden
+            className="flex size-5 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-5"
+          >
+            {rowIcon}
+          </span>
           <span className="min-w-0 flex-1 truncate">{title}</span>
           <span className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0">
             {children}
@@ -361,6 +372,10 @@ function ComposerSelectContent({
   footer?: React.ReactNode
   /** Where the focus goes as it opens; else the chosen item, or the first. */
   initialFocus?: React.RefObject<HTMLElement | null>
+  /**
+   * The popup's: its width, say. Not the sheet's, as wide as the screen
+   * on a phone or a touch-first screen.
+   */
   className?: string
   children: React.ReactNode
 }) {
@@ -394,11 +409,7 @@ function ComposerSelectContent({
 
   if (phone) {
     return (
-      <DrawerContent
-        data-slot="composer-select-content"
-        initialFocus={focus}
-        className={className}
-      >
+      <DrawerContent data-slot="composer-select-content" initialFocus={focus}>
         <DrawerHeader className="flex-row items-center justify-between gap-2 px-4 pt-1 pb-1">
           <DrawerTitle>{title}</DrawerTitle>
           <DrawerClose render={<Button size="sm" />}>{doneLabel}</DrawerClose>
@@ -930,7 +941,7 @@ function ComposerModePicker({
         title={title}
         {...(doneLabel !== undefined ? { doneLabel } : {})}
         footer={footer}
-        className="sm:w-84"
+        className="w-84"
       >
         <ComposerSelectList aria-label={title}>
           {modes.map((mode) => (

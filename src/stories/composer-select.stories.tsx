@@ -824,3 +824,23 @@ export const TouchTablet: Story = {
     )
   },
 }
+
+/**
+ * The mode picker on a touch-first screen wider than a phone: the sheet
+ * as wide as the window, not the popup's width.
+ */
+export const TouchTabletModes: Story = {
+  tags: ["!autodocs"],
+  beforeEach: () => touchFirst(),
+  render: () => <FooterPicker />,
+  play: async ({ canvas }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Permissions: Ask first" })
+    )
+    const sheet = await screen.findByRole("dialog", { name: "Permissions" })
+    await waitFor(() => expect(sheet).toBeVisible())
+    await expect(sheet.getBoundingClientRect().width).toBe(
+      document.documentElement.clientWidth
+    )
+  },
+}
