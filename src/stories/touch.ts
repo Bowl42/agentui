@@ -239,27 +239,35 @@ export function touchFirst({ keyboard = 0 }: { keyboard?: number } = {}) {
             : Reflect.get(target, key),
     })
   }
-  const viewport = Object.getOwnPropertyDescriptor(window, "visualViewport")
-  if (keyboard) {
-    const events = new EventTarget()
-    Object.defineProperty(window, "visualViewport", {
-      configurable: true,
-      value: Object.assign(events, {
-        get height() {
-          return window.innerHeight - keyboard
-        },
-        width: window.innerWidth,
-        offsetTop: 0,
-        offsetLeft: 0,
-        scale: 1,
-      }),
-    })
-  }
+  const restoreKeyboard = keyboard ? onScreenKeyboard(keyboard) : () => {}
   return () => {
     window.matchMedia = matchMedia
-    if (keyboard) {
-      if (viewport) Object.defineProperty(window, "visualViewport", viewport)
-      else delete (window as { visualViewport?: unknown }).visualViewport
-    }
+    restoreKeyboard()
+  }
+}
+
+/**
+ * An on-screen keyboard `height` px tall up, as the page sees it: the
+ * visual viewport that much shorter than the window. Returns what puts
+ * it down. Its `resize` event is the caller's to send.
+ */
+export function onScreenKeyboard(height: number) {
+  const viewport = Object.getOwnPropertyDescriptor(window, "visualViewport")
+  const events = new EventTarget()
+  Object.defineProperty(window, "visualViewport", {
+    configurable: true,
+    value: Object.assign(events, {
+      get height() {
+        return window.innerHeight - height
+      },
+      width: window.innerWidth,
+      offsetTop: 0,
+      offsetLeft: 0,
+      scale: 1,
+    }),
+  })
+  return () => {
+    if (viewport) Object.defineProperty(window, "visualViewport", viewport)
+    else delete (window as { visualViewport?: unknown }).visualViewport
   }
 }

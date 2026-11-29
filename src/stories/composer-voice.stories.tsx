@@ -29,7 +29,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Clock01Icon } from "@hugeicons/core-free-icons"
 import { onAPhone } from "@/stories/phone"
-import { coarseHitSize } from "@/stories/touch"
+import { coarseHitSize, onScreenKeyboard } from "@/stories/touch"
 import { reducedMotionAnimation } from "@/stories/motion"
 
 /** What the made-up speaker says, a word at a time. */
@@ -1280,6 +1280,28 @@ const onAPhoneScreen = {
   },
 }
 
+/** The same, with the on-screen keyboard up (300px). */
+const onAPhoneScreenTyping = {
+  ...onAPhoneScreen,
+  beforeEach: () => {
+    const restoreScreen = onAPhoneScreen.beforeEach()
+    const restoreKeyboard = onScreenKeyboard(300)
+    return () => {
+      restoreKeyboard()
+      restoreScreen()
+    }
+  },
+}
+
+/** What a touch's release brings after it: its end, a click. */
+function released(target: Element) {
+  const end = new Event("touchend", { bubbles: true, cancelable: true })
+  target.dispatchEvent(end)
+  const click = new MouseEvent("click", { bubbles: true, cancelable: true })
+  target.dispatchEvent(click)
+  return [end.defaultPrevented, click.defaultPrevented]
+}
+
 /** A finger on `target`, as a touch screen reports it. */
 function finger(
   type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
@@ -1367,6 +1389,8 @@ export const HoldToTalk: Story = {
     ).toBeVisible()
     await wait(300)
     finger("pointerup", window, at)
+    // Its release's end and click are none, its focus taken away.
+    await expect(released(rootOf())).toEqual([true, true])
     await waitFor(() =>
       expect(args.onSubmit).toHaveBeenCalledWith(
         [expect.stringMatching(/^Rename the upload helper/)],
@@ -1374,8 +1398,14 @@ export const HoldToTalk: Story = {
       )
     )
     await waitFor(() => expect(overlayOf()).toBeNull())
-    await expect(rootOf()).toHaveTextContent(/^Draft$/)
+    rootOf().focus()
     await expect(rootOf()).not.toHaveFocus()
+    await expect(rootOf()).toHaveTextContent(/^Draft$/)
+    // The next touch is the reader's again.
+    const tap = finger("pointerdown", toolbarOf(), toolbarSpot())
+    finger("pointerup", window, toolbarSpot())
+    await expect(tap.defaultPrevented).toBe(false)
+    await expect(released(rootOf())).toEqual([false, false])
     await waitFor(() => expect(rootOf().style.cssText).toBe(style))
   },
 }
@@ -1386,7 +1416,7 @@ export const HoldToTalk: Story = {
  * background it talks, and after, the editor has the focus again.
  */
 export const HoldToTalkTyping: Story = {
-  ...onAPhoneScreen,
+  ...onAPhoneScreenTyping,
   args: { holdToTalk: true, live: true, heard: 6, atBottom: true },
   play: async ({ args }) => {
     await userEvent.click(editorOf())
@@ -1407,10 +1437,33 @@ export const HoldToTalkTyping: Story = {
 }
 
 /**
+ * The editor focused with no on-screen keyboard (a host that hides it, a
+ * hardware keyboard): not typing. A long press on its text talks (not
+ * the platform's selection); its release's end and click are none.
+ */
+export const HoldToTalkFocusedNoKeyboard: Story = {
+  ...onAPhoneScreen,
+  tags: ["!autodocs"],
+  args: { holdToTalk: true, live: true, heard: 6, atBottom: true },
+  play: async ({ args }) => {
+    await userEvent.click(editorOf())
+    await userEvent.keyboard("Draft")
+    await expect(editorOf()).toHaveFocus()
+    const at = await longPress(rootOf())
+    await expect(getComputedStyle(rootOf()).userSelect).toBe("none")
+    finger("pointerup", window, at)
+    await expect(released(rootOf())).toEqual([true, true])
+    await waitFor(() => expect(args.onSubmit).toHaveBeenCalled())
+    await waitFor(() => expect(overlayOf()).toBeNull())
+    await expect(rootOf()).toHaveTextContent(/^Draft$/)
+  },
+}
+
+/**
  * Slid onto To text and let go: its words go in at the caret (or the
- * end), the editor focused to edit them before sending; nothing sent.
- * Each target lit and saying what letting go there does as the finger
- * comes on it, with a pulse.
+ * end); nothing sent, the keyboard left down as it was. Each target lit
+ * and saying what letting go there does as the finger comes on it, with
+ * a pulse.
  */
 export const HoldToTalkToText: Story = {
   ...onAPhoneScreen,
@@ -1435,8 +1488,28 @@ export const HoldToTalkToText: Story = {
     await waitFor(() =>
       expect(editorOf()).toHaveTextContent(/^Draft: Rename the upload helper/)
     )
-    await caretAfter(/^Draft: Rename the upload helper/)
+    await expect(editorOf()).not.toHaveFocus()
     await expect(args.onSubmit).not.toHaveBeenCalled()
+  },
+}
+
+/**
+ * Typing (the keyboard up), a take on the toolbar slid onto To text:
+ * its words in at the caret, the editor focused again to edit them.
+ */
+export const HoldToTalkToTextTyping: Story = {
+  ...onAPhoneScreenTyping,
+  tags: ["!autodocs"],
+  args: { holdToTalk: true, live: true, heard: 6, atBottom: true },
+  play: async () => {
+    await userEvent.click(editorOf())
+    await userEvent.keyboard("Draft: ")
+    await longPress(toolbarOf(), toolbarSpot())
+    const text = middleOf(targetOf("text"))
+    finger("pointermove", window, text)
+    await waitFor(() => expect(targetOf("text")).toHaveAttribute("data-over"))
+    finger("pointerup", window, text)
+    await caretAfter(/^Draft: Rename the upload helper/)
   },
 }
 

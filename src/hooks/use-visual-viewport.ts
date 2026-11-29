@@ -54,3 +54,35 @@ export function useVisualViewport() {
 export function useKeyboardInset() {
   return useVisualViewport().bottom
 }
+
+// The window's tallest height seen at each width: a page that resizes
+// for the keyboard (a host's web view, Android's default) is that much
+// shorter with one up.
+const tallest = new Map<number, number>()
+let watching = false
+function note() {
+  const width = window.innerWidth
+  tallest.set(width, Math.max(tallest.get(width) ?? 0, window.innerHeight))
+}
+
+/**
+ * Whether an on-screen keyboard is up, as far as the page can tell: the
+ * visual viewport shortened by one, the window shortened by one (a page
+ * that resizes for it), or the VirtualKeyboard API's. A field focused
+ * with none (a host that hides it, a hardware keyboard) is not typing
+ * on a touch screen. Its first call starts watching the window's height.
+ */
+export function keyboardUp() {
+  if (typeof window === "undefined") return false
+  if (!watching) {
+    watching = true
+    window.addEventListener("resize", note)
+  }
+  note()
+  const virtual = (
+    navigator as { virtualKeyboard?: { boundingRect?: DOMRect } }
+  ).virtualKeyboard
+  if ((virtual?.boundingRect?.height ?? 0) > 0) return true
+  if (read().bottom > 0) return true
+  return window.innerHeight < (tallest.get(window.innerWidth) ?? 0) - 150
+}

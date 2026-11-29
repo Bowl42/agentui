@@ -1890,9 +1890,13 @@ sending.
   counts, the editor too, its text not selected nor its callout or
   loupe opened, from the touch's start (its text takes no selection
   until it has the focus; a tap focuses it, the caret where the finger
-  was); with the editor focused, its text keeps the
-  platform's long press (select, the caret, paste) and only the rest
-  (the toolbar's background, the box's padding) talks. Controls (a
+  was); typing (the editor focused and an on-screen keyboard up), its
+  text keeps the platform's long press (select, the caret, paste) and
+  only the rest (the toolbar's background, the box's padding) talks.
+  The editor focused with no on-screen keyboard (a host that hides it,
+  a hardware keyboard) is not typing: its text talks too. The keyboard
+  is judged up by the visual viewport (or, for a page that resizes for
+  it, the window) shortened by one, or the VirtualKeyboard API. Controls (a
   button, a link, a chip) keep theirs. A finger that moves over 10px
   before then is a scroll; a mouse or pen is as before.
 
@@ -1902,11 +1906,13 @@ sending.
   slide to, Cancel and To text, the one under the finger lit and saying
   what letting go there does ("Release to cancel", "Release to
   convert"), a pulse on each. Let go on Cancel, the take is dropped; on
-  To text, its words go in at the caret (or the end), the editor
-  focused to edit them before sending; anywhere else, they are sent
-  alone, the draft kept (`onSubmit`'s `options.talk` is true, so a
-  controlled app keeps its `value`); the editor has the focus after
-  only if it had it before. At `maxDuration` it is sent. Escape cancels.
+  To text, its words go in at the caret (or the end); anywhere else,
+  they are sent alone, the draft kept (`onSubmit`'s `options.talk` is
+  true, so a controlled app keeps its `value`). Either way the editor
+  has the focus after, its keyboard up, only if the take was started
+  typing; the release of the press (its touch's end, the click and
+  the focus it would bring, until the next touch) is none, so letting
+  go on the editor does not focus it. At `maxDuration` it is sent. Escape cancels.
   A second finger or the touch taken by the system drops it; the page
   hidden or the window left puts its words in the text, not sent; let
   go before the microphone opened, nothing is recorded.
@@ -1914,7 +1920,8 @@ sending.
 - However a take ends (Done, let go, sent, Cancel, Escape, at
   `maxDuration`, a failed one cancelled), the editor has the focus
   again, the caret after the words it put in or where it was, unless
-  the reader went elsewhere meanwhile.
+  the reader went elsewhere meanwhile (a `holdToTalk` take: only if it
+  was started typing, as above).
 - `shortcut` gives it a key that drives it from anywhere in the window,
   by its `KeyboardEvent.code`, pressed alone; `labels.shortcut` says so
   in the mic's tooltip and description (by default "Hold Right Alt to
