@@ -2387,7 +2387,10 @@ Its `detail`, faint at the row's end, may say what it follows. Chosen
 (`value` null), the trigger says its `label`, not "Pick a model"; with
 one list, it is the list's first row; with a rail, a row over the rail
 and the list; a search lists it where its label matches.
-`ComposerSelectTrigger` takes `field` too.
+`ComposerSelectTrigger` takes `field` too. As a field without
+`onEffortChange` (the effort chosen elsewhere, e.g. a `Select` beside
+it), the trigger says the model alone, not its effort; `showEffort`
+decides either way.
 
 - The trigger shows the model, its `badge` (the route it takes, e.g.
   "OpenRouter") and its step ("Opus 5.5 · High", "Opus 5.5 · Off"); a
@@ -2948,6 +2951,10 @@ greys; every word is the app's.
   31%
 </UsageMeterBreakdown>
 ```
+
+`tone` colours its fill: `default`, the text's colour; `quiet`, the
+muted text's grey, for a use that is normal, so that only `warning`
+(near a limit) and `destructive` (at it) stand out.
 
 - `variant`: `ring` (16px, e.g. beside the composer's buttons) or
   `bar`. `min` and `max` are 0 and 100 by default; `valueText` is what a

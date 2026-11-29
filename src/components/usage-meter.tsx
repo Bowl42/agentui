@@ -62,20 +62,24 @@ type UsageMeterProps = {
   /** A ring, e.g. beside a composer's buttons; or a bar, e.g. in a badge. */
   variant?: "ring" | "bar" | undefined
   /**
-   * Its fill: the text's colour, or the theme's warning or destructive
-   * one, e.g. near a limit and at it. Say it in words too (`valueText`).
+   * Its fill: the text's colour; `quiet`, the muted text's grey, for a
+   * use that is normal, so only one near a limit (`warning`) or at it
+   * (`destructive`, the theme's colours) stands out. Say it in words
+   * too (`valueText`).
    */
-  tone?: "default" | "warning" | "destructive" | undefined
+  tone?: "default" | "quiet" | "warning" | "destructive" | undefined
 }
 
 // A tone's fill, as a ring's stroke and a bar's background.
 const toneStroke = {
   default: "stroke-foreground",
+  quiet: "stroke-muted-foreground",
   warning: "stroke-warning",
   destructive: "stroke-destructive",
 }
 const toneFill = {
   default: "bg-foreground",
+  quiet: "bg-muted-foreground",
   warning: "bg-warning",
   destructive: "bg-destructive",
 }

@@ -19,7 +19,17 @@ const manyGroups: ModelGroup[] = [
     id: "anthropic",
     label: "Anthropic",
     models: [
-      { id: "opus-5.5", label: "Opus 5.5", detail: "200k · $15" },
+      {
+        id: "opus-5.5",
+        label: "Opus 5.5",
+        detail: "200k · $15",
+        efforts: [
+          { value: "low", label: "Low" },
+          { value: "medium", label: "Medium" },
+          { value: "high", label: "High" },
+        ],
+        defaultEffort: "medium",
+      },
       { id: "sonnet-5.5", label: "Sonnet 5.5", detail: "1M · $3" },
       { id: "haiku-5.5", label: "Haiku 5.5", detail: "200k · $1" },
       { id: "sonnet-5", label: "Sonnet 5", detail: "200k · $3" },
@@ -69,12 +79,15 @@ function SettingsForm({
   groups,
   initial = null,
   searchFrom,
+  effortHere = false,
   onValueChange,
   onUnset,
 }: {
   groups: ModelGroup[]
   initial?: string | null
   searchFrom?: number
+  /** The effort chosen in the picker (`onEffortChange`), not beside it. */
+  effortHere?: boolean
   onValueChange: (id: string) => void
   onUnset: () => void
 }) {
@@ -119,6 +132,8 @@ function SettingsForm({
               },
             }}
             {...(searchFrom === undefined ? {} : { searchFrom })}
+            effort="high"
+            {...(effortHere ? { onEffortChange: () => {} } : {})}
             labels={{ trigger: (shown) => `Default model: ${shown}` }}
           />
         </Field>
@@ -219,6 +234,27 @@ export const OneGroupSearch: Story = {
     await userEvent.keyboard("{Enter}")
     await expect(args.onUnset).toHaveBeenCalledOnce()
     await waitFor(() => expect(picker).toHaveTextContent("Auto"))
+  },
+}
+
+/**
+ * The effort chosen elsewhere (a `Select` beside it, no
+ * `onEffortChange`): a field's trigger says the model alone.
+ */
+export const EffortElsewhere: Story = {
+  args: { initial: "opus-5.5" },
+  play: async ({ canvas }) => {
+    const picker = pickerOf(canvas)
+    await expect(picker).toHaveTextContent(/^Opus 5\.5$/)
+    await expect(picker).toHaveAccessibleName("Default model: Opus 5.5")
+  },
+}
+
+/** The effort chosen in it (`onEffortChange`): said, as in a toolbar. */
+export const EffortHere: Story = {
+  args: { initial: "opus-5.5", effortHere: true },
+  play: async ({ canvas }) => {
+    await expect(pickerOf(canvas)).toHaveTextContent("Opus 5.5· High")
   },
 }
 
