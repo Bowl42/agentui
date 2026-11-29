@@ -816,6 +816,7 @@ function ModelPicker({
   customInput = false,
   showEffort = true,
   showGroupIcon = false,
+  showGroup = false,
   groupLimit,
   searchFrom = 10,
   loading = false,
@@ -895,6 +896,12 @@ function ModelPicker({
    * agent): the first group with it, if that has an icon.
    */
   showGroupIcon?: boolean
+  /**
+   * Whether the trigger names the chosen model's group before it, in
+   * grey ("Pro plan · Opus 5.5"): narrowed, the group is cut short
+   * first, the model's name last.
+   */
+  showGroup?: boolean
   /**
    * How many of a group's models its list shows, then how many more
    * there are; typing searches them all. All of them by default.
@@ -1011,6 +1018,12 @@ function ModelPicker({
           group.models.some((model) => model.id === value)
         )?.icon
       : undefined
+  const selectedGroup =
+    showGroup && value !== null
+      ? allGroups.find((group) =>
+          group.models.some((model) => model.id === value)
+        )?.label
+      : undefined
   // The chosen model gone from the list, or not usable now: kept, said.
   const gone =
     value !== null &&
@@ -1066,6 +1079,8 @@ function ModelPicker({
       : gone
         ? labels.unavailableValue(goneName)
         : [
+            // Its group, where the trigger shows it.
+            selectedGroup,
             // Its route's tag, which the trigger shows, in its name too.
             [selected?.label ?? valueLabel ?? value, selected?.badge]
               .filter(Boolean)
@@ -2137,6 +2152,15 @@ function ModelPicker({
         ) : (
           <>
             {selectedIcon}
+            {selectedGroup ? (
+              // Cut short before the model's name is.
+              <span
+                data-slot="model-picker-group"
+                className="min-w-0 shrink-[1000] truncate text-subtle-foreground"
+              >
+                {`${selectedGroup} · `}
+              </span>
+            ) : null}
             <ComposerSelectValue>
               {selected?.label ?? valueLabel ?? value}
             </ComposerSelectValue>

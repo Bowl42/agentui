@@ -219,6 +219,7 @@ type DemoProps = {
   recent?: string[]
   initialModel?: string
   showGroupIcon?: boolean
+  showGroup?: boolean
   /** Whether a model id can be typed in (`onCustomModel`). */
   custom?: boolean
   /** A field for it at the list's bottom. */
@@ -245,6 +246,7 @@ function Demo({
   recent = ["opus-5.5", "sonnet-5.5", "deepseek-v4"],
   initialModel = "opus-5.5",
   showGroupIcon = false,
+  showGroup = false,
   custom = true,
   customInput = false,
   pages,
@@ -275,6 +277,7 @@ function Demo({
             recent={recent}
             groupLimit={6}
             showGroupIcon={showGroupIcon}
+            showGroup={showGroup}
             value={model}
             onValueChange={(id) => {
               onValueChange(id)
@@ -1972,5 +1975,34 @@ export const PageCustomInput: Story = {
       group: "desktop:qwen",
       page: "desktop",
     })
+  },
+}
+
+/**
+ * `showGroup`: the group before the model's name, in grey; narrowed, the
+ * group is cut short first and the model's name stays whole.
+ */
+export const GroupInTrigger: Story = {
+  tags: ["!autodocs"],
+  args: { showGroup: true },
+  decorators: [
+    (Story) => (
+      <div className="w-48">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const group = canvasElement.querySelector<HTMLElement>(
+      "[data-slot=model-picker-group]"
+    )!
+    await expect(group).toHaveTextContent("Anthropic ·")
+    const name = canvasElement.querySelector<HTMLElement>(
+      "[data-slot=model-picker] [data-slot=composer-select-value]"
+    )!
+    await expect(name).toHaveTextContent("Opus 5.5")
+    // The model's name whole; the group cut short.
+    await expect(name.scrollWidth).toBe(name.clientWidth)
+    await expect(group.scrollWidth).toBeGreaterThan(group.clientWidth)
   },
 }

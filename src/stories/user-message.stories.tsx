@@ -368,7 +368,9 @@ export const Long: Story = {
     const lineHeight = parseFloat(getComputedStyle(content).lineHeight)
     await expect(Math.round(content.clientHeight / lineHeight)).toBe(6)
     // How long it is, as the reader sees it, in lines and in words.
-    await expect(canvas.getByText(/^\d+ lines · \d+ words$/)).toBeVisible()
+    const length = canvasElement.querySelector("[data-slot=clamp-length]")!
+    await expect(length).toBeVisible()
+    await expect(length.textContent).toMatch(/^\d+ lines · \d+ words$/)
 
     await userEvent.click(
       canvas.getByRole("button", { name: "Open in reader" })

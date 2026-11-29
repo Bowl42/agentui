@@ -9,8 +9,12 @@ type ClampLabels = {
   /** The button that shows it all. */
   more: string
   less: string
-  /** Beside the button: how long it is, e.g. "38 lines · 412 words". */
-  lines: (lines: number, words: number) => string
+  /**
+   * Beside the button, how long it is: its lines ("38 lines"), then its
+   * words ("412 words") where there is room.
+   */
+  lines: (lines: number) => string
+  words: (words: number) => string
   /** The bar at the top while it is open and scrolled past its start. */
   collapse: string
 }
@@ -18,8 +22,8 @@ type ClampLabels = {
 const defaultLabels: ClampLabels = {
   more: "Show all",
   less: "Show less",
-  lines: (lines, words) =>
-    `${lines} ${lines === 1 ? "line" : "lines"} · ${words} ${words === 1 ? "word" : "words"}`,
+  lines: (lines) => `${lines} ${lines === 1 ? "line" : "lines"}`,
+  words: (words) => `${words} ${words === 1 ? "word" : "words"}`,
   collapse: "Collapse",
 }
 
@@ -278,10 +282,12 @@ function Clamp({
                 {title}
               </span>
             )}
-            <span className="truncate">
-              {title && <span aria-hidden="true">· </span>}
-              {labels.lines(total, words)}
-            </span>
+            <Length
+              className="min-w-0"
+              lines={labels.lines(total)}
+              words={labels.words(words)}
+              after={!!title}
+            />
             <span className="ms-auto flex shrink-0 items-center gap-2">
               <span
                 aria-hidden="true"
@@ -357,9 +363,11 @@ function Clamp({
           </button>
           {/* Muted where the surface says how (`--clamp-muted`), else a
               step under the text's own colour, which suits any surface. */}
-          <span className="truncate text-xs text-[color:var(--clamp-muted,color-mix(in_oklab,currentColor_70%,transparent))]">
-            {labels.lines(total, words)}
-          </span>
+          <Length
+            className="min-w-0 text-xs text-[color:var(--clamp-muted,color-mix(in_oklab,currentColor_70%,transparent))]"
+            lines={labels.lines(total)}
+            words={labels.words(words)}
+          />
           {actions && (
             <div className="ms-auto -me-2 flex shrink-0 items-center gap-0.5 ps-2">
               {actions}
@@ -368,6 +376,40 @@ function Clamp({
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * How long it is: its lines, then " · " and its words on the same line
+ * where they fit, else not shown (not cut short: "11 lines · 2…").
+ */
+function Length({
+  lines,
+  words,
+  after = false,
+  className,
+}: {
+  lines: string
+  words: string
+  /** After a title: a dot before it. */
+  after?: boolean
+  className?: string
+}) {
+  return (
+    // One line high: what does not fit on it wraps out of sight.
+    <span
+      data-slot="clamp-length"
+      className={cn("flex h-lh flex-wrap overflow-hidden", className)}
+    >
+      <span className="min-w-0 truncate">
+        {after && <span aria-hidden="true">· </span>}
+        {lines}
+      </span>
+      <span className="whitespace-pre">
+        <span aria-hidden="true"> · </span>
+        {words}
+      </span>
+    </span>
   )
 }
 

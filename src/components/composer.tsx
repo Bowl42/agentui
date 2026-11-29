@@ -6454,9 +6454,10 @@ function ComposerSubmit({
     <div
       data-slot="composer-submit-group"
       data-line-keep={line || undefined}
-      // The toolbar's gaps between them, as when they were its own.
+      // The toolbar's gaps between them, as when they were its own. Never
+      // narrower than its buttons: the tools before it give way.
       className={cn(
-        "flex min-w-0 items-center gap-0.5 max-sm:gap-0",
+        "flex shrink-0 items-center gap-0.5 max-sm:gap-0",
         className,
         // Centred in the line's 44px, 48 on a phone, as far from its end
         // as from its top and foot.
@@ -6470,8 +6471,9 @@ function ComposerSubmit({
           id={reasonId}
           data-slot="composer-submit-reason"
           // The first to go from a narrow toolbar; still its description.
+          // Cut short past 192px.
           className={cn(
-            "me-2 min-w-0 truncate text-xs text-subtle-foreground @max-xl/composer-toolbar:hidden",
+            "me-2 max-w-48 min-w-0 truncate text-xs text-subtle-foreground @max-xl/composer-toolbar:hidden",
             line && "hidden"
           )}
         >
