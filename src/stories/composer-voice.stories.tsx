@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/tooltip"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Clock01Icon } from "@hugeicons/core-free-icons"
+import { CoverPageContainer } from "@/components/cover-page"
 import { onAPhone } from "@/stories/phone"
 import { coarseHitSize, onScreenKeyboard } from "@/stories/touch"
 import { reducedMotionAnimation } from "@/stories/motion"
@@ -98,6 +99,8 @@ function Demo({
   shortcut,
   name = "Message",
   failOnce = false,
+  finishDelay = 0,
+  pane = false,
   maxDuration,
   submitOnFinish,
   inputs,
@@ -131,6 +134,10 @@ function Demo({
   name?: string
   /** Whether making out the words fails the first time. */
   failOnce?: boolean
+  /** How long making out the words takes, in ms. */
+  finishDelay?: number
+  /** In an app's main pane, a sidebar beside it (`CoverPageContainer`). */
+  pane?: boolean
   maxDuration?: number
   submitOnFinish?: boolean | "hold"
   /** The inputs the app found to record from. */
@@ -153,7 +160,8 @@ function Demo({
   const failed = React.useRef(false)
   const words = recorder.state?.heard ?? 0
   const settled = Math.max(0, words - unsettled)
-  return (
+  const [main, setMain] = React.useState<HTMLElement | null>(null)
+  const content = (
     <div
       className={cn(
         "mx-auto w-full max-w-2xl p-4",
@@ -227,6 +235,8 @@ function Demo({
                 throw new Error("The transcription service is unreachable")
               }
               recorder.stop()
+              if (finishDelay)
+                await new Promise((resolve) => setTimeout(resolve, finishDelay))
               // Live, the words shown are what goes in the box.
               return live ? undefined : spoken.join(" ")
             }}
@@ -242,6 +252,20 @@ function Demo({
           <ComposerSubmit />
         </ComposerToolbar>
       </Composer>
+    </div>
+  )
+  if (!pane) return content
+  return (
+    <div className="flex min-h-dvh">
+      <aside
+        data-testid="sidebar"
+        className="w-64 shrink-0 border-e p-4 text-sm text-muted-foreground"
+      >
+        Conversations
+      </aside>
+      <main ref={setMain} className="min-w-0 flex-1">
+        <CoverPageContainer container={main}>{content}</CoverPageContainer>
+      </main>
     </div>
   )
 }
@@ -1333,9 +1357,28 @@ const rootOf = () =>
   document.querySelector<HTMLElement>("[data-lexical-editor]")!
 const overlayOf = () =>
   document.querySelector<HTMLElement>("[data-slot=composer-talk-overlay]")
+const arcOf = () =>
+  document.querySelector<HTMLElement>("[data-slot=composer-talk-arc]")!
+const talkWordsOf = () =>
+  document.querySelector<HTMLElement>(
+    "[data-slot=composer-talk-overlay] [data-slot=composer-voice-transcript]"
+  )
+/** Once the overlay's entrance (a fade, a zoom, the arc rising) is over. */
+async function overlayIn() {
+  await Promise.all(
+    overlayOf()!
+      .getAnimations({ subtree: true })
+      // Not the live dot's pulse, which goes on.
+      .filter(
+        (animation) =>
+          animation.effect?.getComputedTiming().endTime !== Infinity
+      )
+      .map((animation) => animation.finished)
+  )
+}
 const actionOf = () =>
   document.querySelector<HTMLElement>("[data-slot=composer-talk-action]")
-const targetOf = (name: "cancel" | "text") =>
+const targetOf = (name: "cancel" | "edit") =>
   document.querySelector<HTMLElement>(
     `[data-slot=composer-talk-target][data-target=${name}]`
   )!
@@ -1378,15 +1421,54 @@ export const HoldToTalk: Story = {
     await expect(vibrate).toHaveBeenCalledOnce()
     await expect(getComputedStyle(rootOf()).userSelect).toBe("none")
     await expect(actionOf()).toHaveTextContent("Release to send")
+    // Over the window, dimmed; the arc from its foot, 48px above the
+    // composer, the time in it; Cancel and Edit 24px above it, side by
+    // side; what letting go does above them; the words above that, at
+    // the end, as the message they will be.
+    await overlayIn()
     const box = document
       .querySelector("[data-slot=composer]")!
       .getBoundingClientRect()
-    await expect(overlayOf()!.getBoundingClientRect().bottom).toBeLessThan(
-      box.top
-    )
+    const overlay = overlayOf()!.getBoundingClientRect()
+    await expect([overlay.top, overlay.height]).toEqual([0, innerHeight])
     await expect(
-      await screen.findByText(/^Rename the upload helper/)
-    ).toBeVisible()
+      getComputedStyle(
+        overlayOf()!.querySelector("[data-slot=composer-talk-dim]")!
+      ).backgroundColor
+    ).not.toBe("rgba(0, 0, 0, 0)")
+    const arc = arcOf().getBoundingClientRect()
+    await expect(arc.bottom).toBe(innerHeight)
+    await expect(Math.round(box.top - arc.top)).toBe(48)
+    await expect(arcOf()).toHaveTextContent(/0:0\d/)
+    const cancel = targetOf("cancel").getBoundingClientRect()
+    const edit = targetOf("edit").getBoundingClientRect()
+    await expect(Math.round(arc.top - cancel.bottom)).toBe(24)
+    await expect(edit.top).toBe(cancel.top)
+    await expect(cancel.height).toBe(48)
+    await expect(edit.left).toBeGreaterThan(cancel.right)
+    await expect(targetOf("cancel")).toHaveTextContent("Cancel")
+    await expect(targetOf("edit")).toHaveTextContent("Edit")
+    await expect(
+      actionOf()!.getBoundingClientRect().bottom
+    ).toBeLessThanOrEqual(cancel.top)
+    await waitFor(() =>
+      expect(talkWordsOf()).toHaveTextContent(/^Rename the upload helper/)
+    )
+    const words = talkWordsOf()!.getBoundingClientRect()
+    await expect(words.bottom).toBeLessThanOrEqual(
+      actionOf()!.getBoundingClientRect().top
+    )
+    await expect(Math.round(overlay.right - words.right)).toBe(16)
+    // The words grow upwards; the targets stay.
+    const before = words.height
+    await waitFor(() =>
+      expect(talkWordsOf()!.getBoundingClientRect().height).toBeGreaterThan(
+        before
+      )
+    )
+    await expect(targetOf("cancel").getBoundingClientRect().top).toBe(
+      cancel.top
+    )
     await wait(300)
     finger("pointerup", window, at)
     // Its release's end and click are none, its focus taken away.
@@ -1460,12 +1542,12 @@ export const HoldToTalkFocusedNoKeyboard: Story = {
 }
 
 /**
- * Slid onto To text and let go: its words go in at the caret (or the
- * end); nothing sent, the keyboard left down as it was. Each target lit
- * and saying what letting go there does as the finger comes on it, with
- * a pulse.
+ * Slid onto Edit and let go: its words go in at the caret (or the end),
+ * the editor focused (its keyboard up) to edit them; nothing sent. Each
+ * target filled as the finger comes on it, with a pulse, and the line
+ * above them saying what letting go there does.
  */
-export const HoldToTalkToText: Story = {
+export const HoldToTalkEdit: Story = {
   ...onAPhoneScreen,
   args: { holdToTalk: true, live: true, heard: 6, atBottom: true },
   play: async ({ args }) => {
@@ -1476,40 +1558,22 @@ export const HoldToTalkToText: Story = {
     const cancel = middleOf(targetOf("cancel"))
     finger("pointermove", window, cancel)
     await waitFor(() => expect(targetOf("cancel")).toHaveAttribute("data-over"))
-    await expect(targetOf("cancel")).toHaveTextContent("Release to cancel")
+    await expect(targetOf("cancel")).toHaveTextContent("Cancel")
     await expect(actionOf()).toHaveTextContent("Release to cancel")
-    const text = middleOf(targetOf("text"))
-    finger("pointermove", window, text)
-    await waitFor(() => expect(targetOf("text")).toHaveAttribute("data-over"))
+    const edit = middleOf(targetOf("edit"))
+    finger("pointermove", window, edit)
+    await waitFor(() => expect(targetOf("edit")).toHaveAttribute("data-over"))
     await expect(targetOf("cancel")).not.toHaveAttribute("data-over")
-    await expect(targetOf("text")).toHaveTextContent("Release to convert")
-    await expect(vibrate).toHaveBeenCalledTimes(3)
-    finger("pointerup", window, text)
+    await expect(actionOf()).toHaveTextContent("Release to edit")
     await waitFor(() =>
-      expect(editorOf()).toHaveTextContent(/^Draft: Rename the upload helper/)
+      expect(getComputedStyle(targetOf("edit")).backgroundColor).toBe(
+        getComputedStyle(rootOf()).color
+      )
     )
-    await expect(editorOf()).not.toHaveFocus()
-    await expect(args.onSubmit).not.toHaveBeenCalled()
-  },
-}
-
-/**
- * Typing (the keyboard up), a take on the toolbar slid onto To text:
- * its words in at the caret, the editor focused again to edit them.
- */
-export const HoldToTalkToTextTyping: Story = {
-  ...onAPhoneScreenTyping,
-  tags: ["!autodocs"],
-  args: { holdToTalk: true, live: true, heard: 6, atBottom: true },
-  play: async () => {
-    await userEvent.click(editorOf())
-    await userEvent.keyboard("Draft: ")
-    await longPress(toolbarOf(), toolbarSpot())
-    const text = middleOf(targetOf("text"))
-    finger("pointermove", window, text)
-    await waitFor(() => expect(targetOf("text")).toHaveAttribute("data-over"))
-    finger("pointerup", window, text)
+    await expect(vibrate).toHaveBeenCalledTimes(3)
+    finger("pointerup", window, edit)
     await caretAfter(/^Draft: Rename the upload helper/)
+    await expect(args.onSubmit).not.toHaveBeenCalled()
   },
 }
 
@@ -1627,7 +1691,7 @@ export const HoldToTalkStarting: Story = {
     const at = toolbarSpot()
     finger("pointerdown", toolbarOf(), at)
     await waitFor(() =>
-      expect(actionOf()).toHaveTextContent("Starting the microphone")
+      expect(arcOf()).toHaveTextContent("Starting the microphone")
     )
     await expect(micOf()).toHaveAttribute("aria-busy", "true")
     finger("pointerup", window, at)
@@ -1636,6 +1700,102 @@ export const HoldToTalkStarting: Story = {
     })
     await expect(overlayOf()).toBeNull()
     await expect(args.onSubmit).not.toHaveBeenCalled()
+  },
+}
+
+/** To try on a touch screen: hold the composer, slide, let go. */
+export const HoldToTalkTry: Story = {
+  ...onAPhoneScreen,
+  tags: ["!autodocs"],
+  args: { holdToTalk: true, live: true, heard: 6, atBottom: true },
+}
+
+/**
+ * Cancel from the first frame: while the microphone opens, Cancel fills
+ * under the finger and says so; Edit waits for words. Let go on it,
+ * nothing is recorded or sent.
+ */
+export const HoldToTalkStartingCancel: Story = {
+  ...onAPhoneScreen,
+  tags: ["!autodocs"],
+  args: { holdToTalk: true, startDelay: 800, atBottom: true },
+  play: async ({ args }) => {
+    await longPress(toolbarOf(), toolbarSpot())
+    await expect(arcOf()).toHaveTextContent("Starting the microphone")
+    await expect(targetOf("edit")).toHaveAttribute("data-disabled")
+    const cancel = middleOf(targetOf("cancel"))
+    finger("pointermove", window, cancel)
+    await waitFor(() => expect(targetOf("cancel")).toHaveAttribute("data-over"))
+    await expect(actionOf()).toHaveTextContent("Release to cancel")
+    // Edit is no target yet.
+    finger("pointermove", window, middleOf(targetOf("edit")))
+    await waitFor(() =>
+      expect(targetOf("cancel")).not.toHaveAttribute("data-over")
+    )
+    await expect(targetOf("edit")).not.toHaveAttribute("data-over")
+    finger("pointermove", window, cancel)
+    await waitFor(() => expect(targetOf("cancel")).toHaveAttribute("data-over"))
+    finger("pointerup", window, cancel)
+    await waitFor(() => expect(args.onCancel).toHaveBeenCalled(), {
+      timeout: 2000,
+    })
+    await expect(overlayOf()).toBeNull()
+    await expect(args.onSubmit).not.toHaveBeenCalled()
+  },
+}
+
+/**
+ * A press as the last take's words are still being made out is not
+ * dropped: shown as starting, it starts once they are.
+ */
+export const HoldToTalkWhileFinishing: Story = {
+  ...onAPhoneScreen,
+  tags: ["!autodocs"],
+  args: { holdToTalk: true, finishDelay: 1000, atBottom: true },
+  play: async ({ args }) => {
+    let at = await longPress(toolbarOf(), toolbarSpot())
+    await waitFor(() =>
+      expect(targetOf("edit")).not.toHaveAttribute("data-disabled")
+    )
+    finger("pointerup", window, at)
+    await waitFor(() => expect(overlayOf()).toBeNull())
+    at = await longPress(toolbarOf(), toolbarSpot())
+    await expect(arcOf()).toHaveTextContent("Starting the microphone")
+    await waitFor(() => expect(args.onSubmit).toHaveBeenCalledTimes(1), {
+      timeout: 3000,
+    })
+    await waitFor(() => expect(args.onStart).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(targetOf("edit")).not.toHaveAttribute("data-disabled")
+    )
+    await wait(300)
+    finger("pointerup", window, at)
+    await waitFor(() => expect(args.onSubmit).toHaveBeenCalledTimes(2), {
+      timeout: 3000,
+    })
+  },
+}
+
+/**
+ * In an app's main pane (`CoverPageContainer`, as `AgentApp`'s): the
+ * dim and the arc over that pane, the sidebar beside it as it was.
+ */
+export const HoldToTalkInAPane: Story = {
+  tags: ["!autodocs"],
+  args: { holdToTalk: true, live: true, heard: 6, atBottom: true, pane: true },
+  play: async () => {
+    const at = await longPress(toolbarOf(), toolbarSpot())
+    await overlayIn()
+    const pane = document.querySelector("main")!.getBoundingClientRect()
+    const overlay = overlayOf()!.getBoundingClientRect()
+    await expect([overlay.left, overlay.width]).toEqual([pane.left, pane.width])
+    const arc = arcOf().getBoundingClientRect()
+    await expect([arc.left, arc.width]).toEqual([pane.left, pane.width])
+    await expect(
+      document.querySelector("[data-testid=sidebar]")!.getBoundingClientRect()
+        .right
+    ).toBeLessThanOrEqual(overlay.left)
+    finger("pointerup", window, at)
   },
 }
 

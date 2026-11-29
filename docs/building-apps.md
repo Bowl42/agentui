@@ -1900,28 +1900,45 @@ sending.
   button, a link, a chip) keep theirs. A finger that moves over 10px
   before then is a scroll; a mouse or pen is as before.
 
-  Held, over the conversation, above the composer, are its words, time
-  and waveform (and the last seconds of `maxDuration`), what letting go
-  does ("Release to send", `labels.releaseToSend`), and two targets to
-  slide to, Cancel and To text, the one under the finger lit and saying
-  what letting go there does ("Release to cancel", "Release to
-  convert"), a pulse on each. Let go on Cancel, the take is dropped; on
-  To text, its words go in at the caret (or the end); anywhere else,
-  they are sent alone, the draft kept (`onSubmit`'s `options.talk` is
-  true, so a controlled app keeps its `value`). Either way the editor
-  has the focus after, its keyboard up, only if the take was started
-  typing; the release of the press (its touch's end, the click and
-  the focus it would bring, until the next touch) is none, so letting
-  go on the editor does not focus it. At `maxDuration` it is sent. Escape cancels.
-  A second finger or the touch taken by the system drops it; the page
+  Held, the pane the composer is in dims (its `CoverPageContainer`'s,
+  as `AgentApp`'s main pane, the sidebar beside it as it was; else the
+  window). A wide arc rises from the pane's foot to 48px above the
+  composer, under the finger, with the live dot and the time in it (the
+  last seconds of `maxDuration` counted; without a live transcript, the
+  waveform too; while the microphone opens, a spinner and
+  `labels.starting`). 24px above it, two 48px pills side by side,
+  Cancel and Edit (`labels.cancel`, `labels.edit`), each up to 160px;
+  the one under the finger fills with the text's colour, with a pulse.
+  Above them one line says what letting go does ("Release to send",
+  "Release to cancel", "Release to edit": `labels.releaseToSend`,
+  `labels.release`, `labels.releaseToEdit`); above that, the words as
+  they are made out, as the message they will be, at the end (the
+  settled ones in the text's colour, the still changing muted). It
+  grows upwards, so the pills stay where they are however long the
+  take. Cancel is live from the first frame, while the microphone
+  opens too; Edit once the take is.
+
+  Let go on Cancel, the take is dropped; on Edit, its words go in at
+  the caret (or the end) and the editor is focused, its keyboard up
+  (focused in the release itself, as a touch screen raises its keyboard
+  only for a focus in a gesture), to edit them before sending; anywhere
+  else, they are sent alone, the draft kept (`onSubmit`'s
+  `options.talk` is true, so a controlled app keeps its `value`), the
+  editor focused after only if the take was started typing. The release
+  of the press (its touch's end, the click and the focus it would
+  bring, until the next touch) is none, so letting go on the editor
+  does not focus it. At `maxDuration` it is sent. Escape cancels. A
+  second finger or the touch taken by the system drops it; the page
   hidden or the window left puts its words in the text, not sent; let
-  go before the microphone opened, nothing is recorded.
+  go before the microphone opened, nothing is recorded. A press while
+  the last take's words are still being made out waits for them,
+  shown as starting, then starts.
 
 - However a take ends (Done, let go, sent, Cancel, Escape, at
   `maxDuration`, a failed one cancelled), the editor has the focus
   again, the caret after the words it put in or where it was, unless
   the reader went elsewhere meanwhile (a `holdToTalk` take: only if it
-  was started typing, as above).
+  was started typing or let go on Edit, as above).
 - `shortcut` gives it a key that drives it from anywhere in the window,
   by its `KeyboardEvent.code`, pressed alone; `labels.shortcut` says so
   in the mic's tooltip and description (by default "Hold Right Alt to
