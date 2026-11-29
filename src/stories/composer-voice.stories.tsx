@@ -1463,7 +1463,10 @@ export const HoldToTalk: Story = {
     await expect(words.bottom).toBeLessThanOrEqual(
       actionOf()!.getBoundingClientRect().top
     )
-    await expect(Math.round(overlay.right - words.right)).toBe(16)
+    // Over the targets' middle.
+    await expect(
+      Math.abs((words.left + words.right) / 2 - (cancel.left + edit.right) / 2)
+    ).toBeLessThanOrEqual(1)
     // The words grow upwards; the targets stay.
     const before = words.height
     await waitFor(() =>
@@ -1493,7 +1496,9 @@ export const HoldToTalk: Story = {
     finger("pointerup", window, toolbarSpot())
     await expect(tap.defaultPrevented).toBe(false)
     await expect(released(rootOf())).toEqual([false, false])
-    await waitFor(() => expect(rootOf().style.cssText).toBe(style))
+    // A touch's the last: its text still off, as before the next press.
+    await waitFor(() => expect(rootOf().style.userSelect).toBe("none"))
+    await expect(style).toContain("user-select")
   },
 }
 
@@ -1782,8 +1787,9 @@ export const HoldToTalkWhileFinishing: Story = {
 }
 
 /**
- * In an app's main pane (`CoverPageContainer`, as `AgentApp`'s): the
- * dim and the arc over that pane, the sidebar beside it as it was.
+ * In an app's main pane, a sidebar beside it: the dim over the whole
+ * window, the sidebar too, in the top layer; the arc across the window,
+ * its top under the composer's middle, the targets and the words over it.
  */
 export const HoldToTalkInAPane: Story = {
   tags: ["!autodocs"],
@@ -1791,16 +1797,149 @@ export const HoldToTalkInAPane: Story = {
   play: async () => {
     const at = await longPress(toolbarOf(), toolbarSpot())
     await overlayIn()
-    const pane = document.querySelector("main")!.getBoundingClientRect()
+    // Over the whole window, the sidebar too, in the top layer.
     const overlay = overlayOf()!.getBoundingClientRect()
-    await expect([overlay.left, overlay.width]).toEqual([pane.left, pane.width])
-    const arc = arcOf().getBoundingClientRect()
-    await expect([arc.left, arc.width]).toEqual([pane.left, pane.width])
+    await expect([overlay.left, overlay.top, overlay.width]).toEqual([
+      0,
+      0,
+      innerWidth,
+    ])
+    await expect(overlayOf()!.matches(":popover-open")).toBe(true)
+    // The arc, the targets and the words under the composer's middle.
+    const composer = document
+      .querySelector("[data-slot=composer]")!
+      .getBoundingClientRect()
+    const middle = (composer.left + composer.right) / 2
+    const shape = overlayOf()!
+      .querySelector("[data-slot=composer-talk-arc-shape]")!
+      .getBoundingClientRect()
     await expect(
-      document.querySelector("[data-testid=sidebar]")!.getBoundingClientRect()
-        .right
-    ).toBeLessThanOrEqual(overlay.left)
+      Math.abs((shape.left + shape.right) / 2 - middle)
+    ).toBeLessThanOrEqual(1)
+    // Past both of the window's sides, as on a phone.
+    await expect(shape.left).toBeLessThan(0)
+    await expect(shape.right).toBeGreaterThan(innerWidth)
+    const cancel = targetOf("cancel").getBoundingClientRect()
+    const edit = targetOf("edit").getBoundingClientRect()
+    await expect(
+      Math.abs((cancel.left + edit.right) / 2 - middle)
+    ).toBeLessThanOrEqual(1)
+    await waitFor(() => expect(talkWordsOf()).toBeVisible())
+    const words = talkWordsOf()!.getBoundingClientRect()
+    await expect(
+      Math.abs((words.left + words.right) / 2 - middle)
+    ).toBeLessThanOrEqual(1)
     finger("pointerup", window, at)
+  },
+}
+
+/** A touch's start, as the platform has it after the pointer's. */
+function touchStart(target: Element, at: { x: number; y: number }) {
+  let event: TouchEvent
+  try {
+    const touch = new Touch({
+      identifier: 11,
+      target,
+      clientX: at.x,
+      clientY: at.y,
+    })
+    event = new TouchEvent("touchstart", {
+      bubbles: true,
+      cancelable: true,
+      touches: [touch],
+      targetTouches: [touch],
+      changedTouches: [touch],
+    })
+  } catch {
+    // No touch events to make here (a desktop's WebKit).
+    return null
+  }
+  target.dispatchEvent(event)
+  return event
+}
+
+/** A screen with touch, as a phone's (`navigator.maxTouchPoints`). */
+const touchScreen = (beforeEach: () => () => void) => () => {
+  const restore = beforeEach()
+  const had = Object.getOwnPropertyDescriptor(navigator, "maxTouchPoints")
+  Object.defineProperty(navigator, "maxTouchPoints", {
+    configurable: true,
+    value: 5,
+  })
+  return () => {
+    if (had) Object.defineProperty(navigator, "maxTouchPoints", had)
+    else delete (navigator as { maxTouchPoints?: number }).maxTouchPoints
+    restore()
+  }
+}
+
+const textOff = (element: Element) => {
+  const style = getComputedStyle(element)
+  return (
+    (style.userSelect || style.webkitUserSelect) === "none" &&
+    (style as CSSStyleDeclaration & { webkitTouchCallout?: string })
+      .webkitTouchCallout !== "default"
+  )
+}
+
+/**
+ * No loupe, selection or callout from a press, from its touch's start,
+ * focused or not: before any press the composer's text is off (the
+ * editor's too, but while typing in it), a touch's start on it is the
+ * composer's, and a tap still focuses the editor, its caret where the
+ * finger was. A mouse has its text back.
+ */
+export const HoldToTalkNoLoupe: Story = {
+  ...onAPhoneScreen,
+  beforeEach: touchScreen(onAPhoneScreen.beforeEach),
+  tags: ["!autodocs"],
+  args: { holdToTalk: true, live: true, heard: 6, atBottom: true },
+  play: async () => {
+    const box = document.querySelector("[data-slot=composer]")!
+    await waitFor(() => expect(textOff(box)).toBe(true))
+    await expect(textOff(rootOf())).toBe(true)
+    // A tap: its touch's start prevented, the editor focused by it.
+    const at = middleOf(rootOf())
+    finger("pointerdown", rootOf(), at)
+    const start = touchStart(rootOf(), at)
+    if (start) await expect(start.defaultPrevented).toBe(true)
+    finger("pointerup", rootOf(), at)
+    await waitFor(() => expect(rootOf()).toHaveFocus())
+    // Focused without a keyboard: still off. Held: a take, still off.
+    const held = await longPress(toolbarOf(), toolbarSpot())
+    await expect(textOff(rootOf())).toBe(true)
+    await expect(textOff(box)).toBe(true)
+    finger("pointercancel", window, held)
+    await waitFor(() => expect(overlayOf()).toBeNull())
+    // A mouse: the text its own again.
+    finger("pointerdown", document.body, { pointerType: "mouse", id: 1 })
+    finger("pointerup", document.body, { pointerType: "mouse", id: 1 })
+    await waitFor(() => expect(textOff(box)).toBe(false))
+  },
+}
+
+/**
+ * Typing (the keyboard up): the editor's text its own (its caret,
+ * selection, paste), the rest of the composer's still off.
+ */
+export const HoldToTalkNoLoupeTyping: Story = {
+  ...onAPhoneScreenTyping,
+  beforeEach: touchScreen(onAPhoneScreenTyping.beforeEach),
+  tags: ["!autodocs"],
+  args: { holdToTalk: true, live: true, heard: 6, atBottom: true },
+  play: async () => {
+    // A tap's focus, the keyboard up.
+    finger("pointerdown", rootOf(), middleOf(rootOf()))
+    finger("pointerup", rootOf(), middleOf(rootOf()))
+    await waitFor(() => expect(rootOf()).toHaveFocus())
+    const box = document.querySelector("[data-slot=composer]")!
+    await waitFor(() => expect(textOff(rootOf())).toBe(false))
+    await expect(textOff(box)).toBe(true)
+    const at = middleOf(rootOf())
+    finger("pointerdown", rootOf(), at)
+    const start = touchStart(rootOf(), at)
+    if (start) await expect(start.defaultPrevented).toBe(false)
+    finger("pointerup", rootOf(), at)
   },
 }
 

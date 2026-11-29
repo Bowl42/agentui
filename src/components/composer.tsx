@@ -141,7 +141,7 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 import { Kbd } from "@/components/ui/kbd"
-import { useCoverPageContainer, useCoverPlace } from "@/components/cover-page"
+import { useCoverPlace } from "@/components/cover-page"
 import { keyboardUp } from "@/hooks/use-visual-viewport"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -1025,6 +1025,26 @@ function accepts(accept: string | undefined, file: File) {
     if (pattern.endsWith("/*")) return type.startsWith(pattern.slice(0, -1))
     return type === pattern
   })
+}
+
+/**
+ * Whether `element`, or one it is in up to `within`, scrolls: a touch
+ * there may be a scroll.
+ */
+function scrolls(element: Element, within: Element) {
+  for (
+    let at: Element | null = element;
+    at && within.contains(at);
+    at = at.parentElement
+  ) {
+    const { overflowX, overflowY } = getComputedStyle(at)
+    if (
+      (/auto|scroll/.test(overflowY) && at.scrollHeight > at.clientHeight) ||
+      (/auto|scroll/.test(overflowX) && at.scrollWidth > at.clientWidth)
+    )
+      return true
+  }
+  return false
 }
 
 /** The text position at a point on the page. */
@@ -7551,25 +7571,38 @@ function ComposerVoice({
         focused: boolean
         timer: ReturnType<typeof setTimeout>
         restore: (() => void) | null
+        /** Its touch's start prevented: a tap's focus and click ours. */
+        prevented: boolean
       } | null = null
-      // With the keyboard down, on a touch screen, no selection, callout or
-      // loupe from a press at all, before one is known to be held: the
-      // platform settles a touch's gestures as it starts. A tap then
-      // focuses the editor itself, its caret where the finger was.
+      // On a screen touched last (or touch-first, before any), no
+      // selection, callout or loupe from a press at all, before one is
+      // known to be held: the platform settles a touch's gestures as it
+      // starts. The composer's own, always; the editor's text too, but
+      // while typing in it (its caret, selection and paste its own). A
+      // tap then focuses the editor itself, its caret where the finger
+      // was. A mouse or a pen has its text back as it presses.
+      let touching = coarse || navigator.maxTouchPoints > 0
       let restoreIdle: (() => void) | null = null
+      let restoreBoxIdle: (() => void) | null = null
       const idle = () => {
-        if (coarse && !typing()) {
-          if (restoreIdle) return
-          const restoreRoot = withoutText(root)
-          const restoreBox = withoutText(box)
-          restoreIdle = () => {
-            restoreRoot()
-            restoreBox()
-          }
+        if (touching && !restoreBoxIdle) restoreBoxIdle = withoutText(box)
+        else if (!touching && restoreBoxIdle && !press?.started) {
+          restoreBoxIdle()
+          restoreBoxIdle = null
+        }
+        if (touching && !typing()) {
+          if (!restoreIdle) restoreIdle = withoutText(root)
         } else if (restoreIdle && !press?.started) {
           restoreIdle()
           restoreIdle = null
         }
+      }
+      // Which a press is, before its default (a mouse's selection).
+      const pointed = (event: PointerEvent) => {
+        const touch = event.pointerType === "touch"
+        if (touch === touching) return
+        touching = touch
+        idle()
       }
       // Once the focus has moved: during focusout it is on no element yet.
       const focusMoved = () => queueMicrotask(idle)
@@ -7643,15 +7676,17 @@ function ComposerVoice({
       const up = (event: PointerEvent) => {
         if (!press || event.pointerId !== press.id) return
         const tap = !press.started && event.type === "pointerup"
+        const { prevented } = press
         end()
-        if (
-          !tap ||
-          !restoreIdle ||
-          !(event.target instanceof Node) ||
-          !root.contains(event.target)
-        )
+        if (!tap || !(event.target instanceof Element)) return
+        // Elsewhere on the composer, the click its touch no longer gives.
+        if (!root.contains(event.target)) {
+          if (prevented && event.target instanceof HTMLElement)
+            event.target.click()
           return
-        restoreIdle()
+        }
+        if (!restoreIdle && !prevented) return
+        restoreIdle?.()
         restoreIdle = null
         root.focus({ preventScroll: true })
         const range = rangeAt(event.clientX, event.clientY)
@@ -7684,17 +7719,16 @@ function ComposerVoice({
           started: false,
           focused,
           restore: null as (() => void) | null,
+          prevented: false,
           timer: setTimeout(() => {
             if (press !== current) return
             current.started = true
-            // Without text already, with the keyboard down.
-            if (!restoreIdle) {
-              const restoreRoot = withoutText(root)
-              const restoreBox = withoutText(box)
-              current.restore = () => {
-                restoreRoot()
-                restoreBox()
-              }
+            // Without text, if it is not already.
+            const restoreRoot = restoreIdle ? null : withoutText(root)
+            const restoreBox = restoreBoxIdle ? null : withoutText(box)
+            current.restore = () => {
+              restoreRoot?.()
+              restoreBox?.()
             }
             window.addEventListener("touchmove", still, { passive: false })
             window.addEventListener("touchend", still, { passive: false })
@@ -7706,11 +7740,30 @@ function ComposerVoice({
         window.addEventListener("pointerup", up)
         window.addEventListener("pointercancel", up)
       }
-      // The platform's menu or selection for a press that is the take's.
-      const menu = (event: Event) => {
-        if (press?.started) event.preventDefault()
+      // The touch of a press that may be held: none of the platform's
+      // long-press gestures (the loupe, a selection, the callout) from
+      // its start, but where it may scroll (a long draft's text).
+      const touched = (event: TouchEvent) => {
+        if (
+          !press ||
+          press.started ||
+          !event.cancelable ||
+          event.touches.length !== 1 ||
+          !(event.target instanceof Element) ||
+          scrolls(event.target, box)
+        )
+          return
+        event.preventDefault()
+        press.prevented = true
       }
+      // The platform's menu or selection for a press that may be the
+      // take's.
+      const menu = (event: Event) => {
+        if (press && (press.started || press.prevented)) event.preventDefault()
+      }
+      window.addEventListener("pointerdown", pointed, true)
       box.addEventListener("pointerdown", down)
+      box.addEventListener("touchstart", touched, { passive: false })
       box.addEventListener("contextmenu", menu)
       document.addEventListener("selectstart", menu)
       root.addEventListener("focusin", focusMoved)
@@ -7726,7 +7779,11 @@ function ComposerVoice({
         window.removeEventListener("resize", idle)
         restoreIdle?.()
         restoreIdle = null
+        restoreBoxIdle?.()
+        restoreBoxIdle = null
+        window.removeEventListener("pointerdown", pointed, true)
         box.removeEventListener("pointerdown", down)
+        box.removeEventListener("touchstart", touched)
         box.removeEventListener("contextmenu", menu)
         document.removeEventListener("selectstart", menu)
         root.removeEventListener("focusin", focusMoved)
@@ -8233,17 +8290,41 @@ function TalkOverlay({
     () => isLive(voiceLevels.get()),
     () => isLive(voiceLevels.get())
   )
-  const { place } = useCoverPlace(useCoverPageContainer())
-  // The composer's top edge, as the window has it: the arc rises 48px
-  // above it.
-  const [composerTop, setComposerTop] = React.useState<number | null>(null)
+  // Over the whole window (but what a keyboard covers), the sidebar
+  // too, in the top layer: over whatever else is open.
+  const { place } = useCoverPlace(null)
+  const overlay = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const element = overlay.current
+    if (!element?.showPopover) return
+    element.showPopover()
+    return () => {
+      if (element.matches(":popover-open")) element.hidePopover()
+    }
+  }, [])
+  // The composer's box, as the window has it: the arc rises 48px above
+  // it, under its middle, as do the targets and the words.
+  const [composerBox, setComposerBox] = React.useState<{
+    top: number
+    left: number
+    width: number
+  } | null>(null)
+  const composerTop = composerBox?.top ?? null
   React.useLayoutEffect(() => {
     const measure = () => {
       const box = editor
         .getRootElement()
         ?.closest("[data-slot=composer]")
         ?.getBoundingClientRect()
-      if (box) setComposerTop(box.top)
+      if (box)
+        setComposerBox((last) =>
+          last &&
+          last.top === box.top &&
+          last.left === box.left &&
+          last.width === box.width
+            ? last
+            : { top: box.top, left: box.left, width: box.width }
+        )
     }
     measure()
     window.addEventListener("resize", measure)
@@ -8255,6 +8336,21 @@ function TalkOverlay({
   }, [editor])
   const top = typeof place.top === "number" ? place.top : 0
   const height = typeof place.height === "number" ? place.height : 0
+  const windowWidth = typeof window === "undefined" ? 0 : innerWidth
+  // Its column: the composer's width and 16px either side (a pane's on a
+  // phone), under its middle, in the window.
+  const column = Math.min(windowWidth, (composerBox?.width ?? windowWidth) + 32)
+  const middle = composerBox
+    ? composerBox.left + composerBox.width / 2
+    : windowWidth / 2
+  const reach = Math.max(
+    column * 0.75,
+    Math.max(middle, windowWidth - middle) * 1.2
+  )
+  const columnLeft = Math.min(
+    Math.max(0, middle - column / 2),
+    windowWidth - column
+  )
   // The arc's height in the pane: from 48px above the composer to the
   // pane's foot.
   const arc =
@@ -8286,9 +8382,16 @@ function TalkOverlay({
           : ""
   return createPortal(
     <div
+      ref={overlay}
+      popover="manual"
       data-slot="composer-talk-overlay"
-      style={{ ...place, visibility: arc === null ? "hidden" : undefined }}
-      className="pointer-events-none fixed z-50 animate-in overflow-hidden motion-pop fade-in-0 select-none [-webkit-touch-callout:none] motion-reduce:animate-none"
+      style={{
+        ...place,
+        right: "auto",
+        bottom: "auto",
+        visibility: arc === null ? "hidden" : undefined,
+      }}
+      className="pointer-events-none fixed z-50 m-0 animate-in overflow-hidden border-0 bg-transparent p-0 text-foreground motion-pop fade-in-0 select-none [-webkit-touch-callout:none] motion-reduce:animate-none"
     >
       <div
         data-slot="composer-talk-dim"
@@ -8296,8 +8399,9 @@ function TalkOverlay({
         className="absolute inset-0 bg-black/50 dark:bg-black/60"
       />
       <div
-        className="absolute inset-x-0 top-0 flex flex-col justify-end gap-3 px-4"
-        style={{ bottom: (arc ?? 0) + 24 }}
+        data-slot="composer-talk-column"
+        className="absolute top-0 flex flex-col justify-end gap-3 px-4"
+        style={{ bottom: (arc ?? 0) + 24, left: columnLeft, width: column }}
       >
         {voice && live ? <TalkWords voice={voice} /> : null}
         <p
@@ -8338,10 +8442,17 @@ function TalkOverlay({
       >
         <div
           aria-hidden
-          // An ellipse half again as wide as the pane: its top, a soft arc.
-          className="absolute top-0 -left-1/4 h-[200%] w-[150%] rounded-[50%] bg-popover shadow-float"
+          data-slot="composer-talk-arc-shape"
+          // An ellipse under the composer's middle, half again as wide
+          // as its column, and past both of the window's sides (its far
+          // one a fifth again): its top, a soft arc across the window.
+          className="absolute top-0 h-[200%] rounded-[50%] bg-popover shadow-float"
+          style={{ left: middle - reach, width: reach * 2 }}
         />
-        <div className="relative flex justify-center pt-6 text-popover-foreground">
+        <div
+          className="absolute top-0 flex justify-center pt-6 text-popover-foreground"
+          style={{ left: columnLeft, width: column }}
+        >
           {voice ? (
             live ? (
               <TalkTime voice={voice} />
@@ -8429,8 +8540,9 @@ function TalkWords({ voice }: { voice: VoiceSession }) {
     <div
       ref={words}
       data-slot="composer-voice-transcript"
-      // As a sent message's bubble: at most 80%, at the end, 16/28.
-      className="max-h-[calc(8lh+1rem)] min-h-0 max-w-[80%] shrink self-end overflow-y-auto rounded-xl border border-transparent bg-muted px-3 py-2 text-base leading-7 break-words whitespace-pre-wrap text-foreground max-sm:rounded-2xl"
+      // As a sent message's bubble (at most 80%, 16/28), over the
+      // targets' middle.
+      className="max-h-[calc(8lh+1rem)] min-h-0 max-w-[80%] shrink self-center overflow-y-auto rounded-xl border border-transparent bg-muted px-3 py-2 text-base leading-7 break-words whitespace-pre-wrap text-foreground max-sm:rounded-2xl"
     >
       {settled}
       {changing ? (
