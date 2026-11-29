@@ -289,6 +289,11 @@ export const Sheet: Story = {
         "ThinkingHigh",
         "Context76k of 200k",
       ])
+      // Every row's words start past an icon, the model's too.
+      const model = within(sheet).getByRole("button", { name: /^Model/ })
+      await expect(
+        model.querySelector(":scope > :first-child svg")
+      ).not.toBeNull()
     })
     await step("a row opens its picker", async () => {
       const sheet = screen.getByRole("dialog", { name: "Add and settings" })

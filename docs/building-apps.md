@@ -898,7 +898,8 @@ field as it opens (a picker's search, `FolderPickerPanel`'s
 `autoFocus`, a new browser tab's address): the keyboard comes up as the
 reader taps one. `composer-select` and `model-picker` open as their
 phone's sheet, across the screen, not anchored where the keyboard would
-cover them. With the keyboard up, a `Drawer` from the bottom stands on
+cover them; `ComposerSelectContent`'s `className` (a width, say) is the
+popup's only, never the sheet's. With the keyboard up, a `Drawer` from the bottom stands on
 it (`visualViewport`), as much shorter, so its last row can be
 scrolled to. A desktop with a mouse is as before.
 
@@ -1771,8 +1772,9 @@ sight, and `+` opens a sheet of them, a row each, in their order:
 - `ComposerAttach`'s items (`ComposerAttachItem`, `ComposerAttachFiles`),
   without their shortcuts; alone, a row that picks files;
 - a picker (`ComposerSelect`, `ComposerModePicker`, `ModelPicker`): its
-  title and its choice; the row opens its list from `+`, as a sheet on a
-  phone;
+  title and its choice, after `ComposerSelectTrigger`'s `rowIcon`
+  (`ModelPicker`'s: the chosen model's group's `icon`, else a chip); the
+  row opens its list from `+`, as a sheet on a phone;
 - a `ComposerOptionButton`: its icon and words, pressed as the button;
 - `ComposerOptions`' rows (`ComposerOptionsItem`) in the sheet itself,
   standing for the tools in `ComposerOptionsFold`s, which are then not
