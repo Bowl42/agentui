@@ -1925,11 +1925,15 @@ sending.
   levels alike), with a short vibration where the device has one. With
   the keyboard down (the editor not focused), anywhere on the composer
   counts, the editor too, its text not selected nor its callout or
-  loupe opened, from the touch's start (its text takes no selection
-  until it has the focus; a tap focuses it, the caret where the finger
-  was); typing (the editor focused and an on-screen keyboard up), its
-  text keeps the platform's long press (select, the caret, paste) and
-  only the rest (the toolbar's background, the box's padding) talks.
+  loupe opened, from the touch's start: on a screen with touch (and
+  touched last; a mouse or pen gets its text back as it presses), the
+  composer's text is not selectable before any press, and a touch's
+  start on it is prevented (but where it may scroll, a long draft), so
+  a tap focuses the editor itself, the caret where the finger was, and
+  clicks what it is on; typing (the editor focused and an on-screen
+  keyboard up), its text keeps the platform's long press (select, the
+  caret, paste) and only the rest (the toolbar's background, the box's
+  padding, without text) talks.
   The editor focused with no on-screen keyboard (a host that hides it,
   a hardware keyboard) is not typing: its text talks too. The keyboard
   is judged up by the visual viewport (or, for a page that resizes for
@@ -1937,10 +1941,11 @@ sending.
   button, a link, a chip) keep theirs. A finger that moves over 10px
   before then is a scroll; a mouse or pen is as before.
 
-  Held, the pane the composer is in dims (its `CoverPageContainer`'s,
-  as `AgentApp`'s main pane, the sidebar beside it as it was; else the
-  window). A wide arc rises from the pane's foot to 48px above the
-  composer, under the finger, with the live dot and the time in it (the
+  Held, the whole window dims (but what an on-screen keyboard covers),
+  a sidebar too, in the top layer (a popover, over a dialog or a sheet
+  open). A wide arc rises from the window's foot to 48px above the
+  composer, its top under the composer's middle and its sides past the
+  window's, with the live dot and the time in it (the
   last seconds of `maxDuration` counted; without a live transcript, the
   waveform too; while the microphone opens, a spinner and
   `labels.starting`). 24px above it, two 48px pills side by side,
@@ -1948,9 +1953,11 @@ sending.
   the one under the finger fills with the text's colour, with a pulse.
   Above them one line says what letting go does ("Release to send",
   "Release to cancel", "Release to edit": `labels.releaseToSend`,
-  `labels.release`, `labels.releaseToEdit`); above that, the words as
-  they are made out, as the message they will be, at the end (the
-  settled ones in the text's colour, the still changing muted). It
+  `labels.release`, `labels.releaseToEdit`), on a pill of its own;
+  above that, the words as they are made out, in a bubble over the
+  pills' middle (the settled ones in the text's colour, the still
+  changing muted). The pills, the line and the words are a column as
+  wide as the composer and 16px either side, under its middle. It
   grows upwards, so the pills stay where they are however long the
   take. Cancel is live from the first frame, while the microphone
   opens too; Edit once the take is.
