@@ -18,6 +18,7 @@ import {
   Clock01Icon,
   PlusSignIcon,
   Settings01Icon,
+  Tick02Icon,
 } from "@hugeicons/core-free-icons"
 
 import { Button } from "@/components/ui/button"
@@ -204,6 +205,19 @@ type ModelPurpose = {
    * step, e.g. a button to add a provider that has some.
    */
   empty?: React.ReactNode
+}
+
+/**
+ * A choice of no model, over the list, outside its groups: e.g. "Auto",
+ * to follow a default, in a settings form.
+ */
+type ModelUnset = {
+  /** Its name, in the row and in the trigger while chosen: "Auto". */
+  label: string
+  /** At the row's end, faint: what it follows, "Opus 5.5". */
+  detail?: React.ReactNode
+  /** Chosen: the app sets the value to null. */
+  onSelect: () => void
 }
 
 type ModelPickerLabels = {
@@ -831,6 +845,8 @@ function ModelPicker({
   shortcut,
   triggerEnd,
   header,
+  unset,
+  field = false,
   labels: labelsProp,
   className,
   children,
@@ -849,8 +865,9 @@ function ModelPicker({
   /** Ids of the models used lately, most recent first. */
   recent?: string[]
   /**
-   * The conversation's model, by id; null for none yet. None, or a
-   * disabled one, the trigger asks to pick a model.
+   * The conversation's model, by id; null for none yet. None (but with
+   * `unset`, which it is then), or a disabled one, the trigger asks to
+   * pick a model.
    */
   value: string | null
   onValueChange: (id: string) => void
@@ -954,6 +971,17 @@ function ModelPicker({
   triggerEnd?: React.ReactNode
   /** At the top of its menu, over its search and list: the app's. */
   header?: React.ReactNode
+  /**
+   * A first row, over the groups and outside them, for no model (`value`
+   * null): "Auto", following a default. Chosen, the trigger says its
+   * label, not that a model is wanted.
+   */
+  unset?: ModelUnset
+  /**
+   * A form's field, as a `Select`'s trigger, where it sits among fields
+   * (a settings form); else a composer toolbar's quiet pill.
+   */
+  field?: boolean
   labels?: Partial<ModelPickerLabels>
   className?: string
   /**
@@ -1038,7 +1066,8 @@ function ModelPicker({
       ? !loading
       : selected.disabled === true || selected.disabledReason !== undefined)
   const goneName = valueLabel ?? selected?.label ?? value ?? ""
-  const unavailable = value === null || gone
+  const unsetChosen = value === null && unset !== undefined
+  const unavailable = (value === null && !unset) || gone
   const [pinSave, setPinSave] = React.useState<"saving" | "failed" | null>(null)
   const pin = (next: boolean) => {
     const result = onPinnedChange?.(next)
@@ -1080,8 +1109,9 @@ function ModelPicker({
   const efforts = slider.steps
   const thinking =
     efforts.length > 0 && slider.current !== undefined && !!onEffortChange
-  const shown =
-    value === null
+  const shown = unsetChosen
+    ? unset.label
+    : value === null
       ? labels.unavailable
       : gone
         ? labels.unavailableValue(goneName)
@@ -1221,6 +1251,7 @@ function ModelPicker({
     onOpenChange?.(next)
     // One list: it opens on the chosen model.
     if (next && flat && value !== null) setHighlight(`model:${value}`)
+    else if (next && flat && unset) setHighlight("unset")
     if (!next) {
       if (page.kind === "groups") onPageChange?.(null)
       setPage({ kind: "main" })
@@ -1273,6 +1304,27 @@ function ModelPicker({
     onValueChange(id)
     setOpen(false)
   }
+  const chooseUnset = () => {
+    unset?.onSelect()
+    setOpen(false)
+  }
+  // The unset row, while not searching or as the search finds it.
+  const unsetShown =
+    unset !== undefined &&
+    (!needle || unset.label.toLowerCase().includes(needle))
+  const unsetItem = unsetShown && (
+    <CommandGroup data-slot="model-picker-unset">
+      <CommandItem
+        value="unset"
+        data-checked={value === null}
+        onSelect={chooseUnset}
+        className="pointer-coarse:min-h-11"
+      >
+        <span className="min-w-0 truncate">{unset.label}</span>
+        <Detail>{unset.detail}</Detail>
+      </CommandItem>
+    </CommandGroup>
+  )
 
   // ←→ from the list: a step less or more thinking, or off and on.
   const stepEffort = (by: 1 | -1) => {
@@ -1474,6 +1526,7 @@ function ModelPicker({
                   label={labels.title}
                   className="max-h-80 outline-none"
                 >
+                  {unsetItem}
                   {groups.map(
                     (group) =>
                       group.models.length > 0 && (
@@ -1498,6 +1551,33 @@ function ModelPicker({
                     placeholder={labels.search}
                     aria-label={labels.search}
                   />
+                  {!single && unsetShown && (
+                    // Over the rail and the list, outside the groups.
+                    <div
+                      data-slot="model-picker-unset"
+                      className="border-b p-1"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={value === null}
+                        onClick={chooseUnset}
+                        className={cn(
+                          composerSelectRow,
+                          "aria-pressed:font-medium pointer-coarse:min-h-11"
+                        )}
+                      >
+                        <span className="min-w-0 truncate">{unset.label}</span>
+                        <Detail>{unset.detail}</Detail>
+                        {value === null && (
+                          <HugeiconsIcon
+                            icon={Tick02Icon}
+                            strokeWidth={2}
+                            className="ms-auto"
+                          />
+                        )}
+                      </button>
+                    </div>
+                  )}
                   <div
                     data-slot={single ? undefined : "model-picker-panes"}
                     // No empty panes while a page's groups are coming.
@@ -1684,11 +1764,12 @@ function ModelPicker({
                             : "max-h-80"
                         }
                       >
-                        {!busy && !error && (
+                        {!busy && !error && !unsetShown && (
                           <CommandEmpty>
                             {all.length === 0 ? labels.none : labels.empty}
                           </CommandEmpty>
                         )}
+                        {single && unsetItem}
                         {needle ? (
                           <>
                             {groups.map((group) => {
@@ -2162,9 +2243,12 @@ function ModelPicker({
               ),
             }
           : {})}
+        field={field}
         className={className}
       >
-        {unavailable ? (
+        {unsetChosen ? (
+          <ComposerSelectValue>{unset.label}</ComposerSelectValue>
+        ) : unavailable ? (
           <>
             <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
             <ComposerSelectValue>
@@ -2290,4 +2374,5 @@ export {
   type ModelPickerPage,
   type ModelPurpose,
   type ModelSetting,
+  type ModelUnset,
 }

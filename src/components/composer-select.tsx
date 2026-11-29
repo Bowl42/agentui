@@ -9,6 +9,7 @@ import {
   ArrowRight01Icon,
   SearchIcon,
   Tick02Icon,
+  UnfoldMoreIcon,
 } from "@hugeicons/core-free-icons"
 
 import { Button } from "@/components/ui/button"
@@ -183,6 +184,10 @@ function ComposerSelect({
 const quietPill =
   "min-w-0 shrink gap-1 rounded-md px-2 text-2sm font-normal text-muted-foreground hover:text-foreground aria-expanded:text-foreground max-sm:h-9 max-sm:px-3 max-sm:text-sm [&_svg]:text-subtle-foreground [&_svg:not([class*='size-'])]:size-3.5"
 
+/** A `field` trigger's look: a `Select`'s trigger's, the choice cut short. */
+const fieldTrigger =
+  "flex h-8 w-fit min-w-0 shrink justify-start gap-2 rounded-lg border-field bg-transparent py-2 pr-2 pl-3 text-sm font-normal text-foreground transition-colors hover:bg-transparent active:not-aria-[haspopup]:translate-y-0 aria-expanded:bg-transparent disabled:cursor-not-allowed dark:hover:bg-input/30 [&_svg:not([class*='size-'])]:size-4"
+
 /**
  * A button in a `ComposerSelectTrigger`'s look, for a composer's row of
  * options, that opens something of the app's other than a list (a
@@ -262,10 +267,17 @@ function ComposerSelectTrigger({
   chevron = true,
   tooltip,
   rowIcon,
+  field = false,
   ...props
 }: Omit<React.ComponentProps<typeof Button>, "render"> & {
   /** Whether a chevron follows the choice. */
   chevron?: boolean
+  /**
+   * A form's field, as a `Select`'s trigger (outlined, 32px, the choice
+   * in the text's colour, the up-and-down chevron at its end), where it
+   * sits among fields (a settings form), not in a composer's toolbar.
+   */
+  field?: boolean
   /**
    * In a composer folded to one line, the icon before what it sets in
    * its row of the sheet, as the other rows have; else a blank as wide.
@@ -284,7 +296,16 @@ function ComposerSelectTrigger({
     : phone
       ? DrawerTrigger
       : PopoverTrigger
-  const button = (
+  const button = field ? (
+    <Button
+      ref={trigger}
+      type="button"
+      variant="ghost"
+      data-field=""
+      className={cn(fieldTrigger, className)}
+      {...props}
+    />
+  ) : (
     <Button
       ref={trigger}
       type="button"
@@ -297,7 +318,13 @@ function ComposerSelectTrigger({
   const content = (
     <>
       {children}
-      {chevron ? (
+      {field ? (
+        <HugeiconsIcon
+          icon={UnfoldMoreIcon}
+          strokeWidth={2}
+          className="ms-auto size-4 text-muted-foreground"
+        />
+      ) : chevron ? (
         <HugeiconsIcon
           icon={ArrowDown01Icon}
           strokeWidth={2}

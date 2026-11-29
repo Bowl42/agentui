@@ -2356,6 +2356,33 @@ agentui.
 in the trigger, where groups look alike (a provider's models once per
 agent); without an icon, or without it, the trigger is as before.
 
+In a settings form, among fields, `field` gives it a `Select`'s
+trigger (outlined, 32px, the choice in the text's colour, the
+up-and-down chevron at its end; `className="w-full"` to fill the
+field), and `unset` a first row for no model, over the groups and
+outside them (not a tab of the rail), e.g. to follow a default:
+
+```tsx
+<Field>
+  <FieldLabel>Default model</FieldLabel>
+  <ModelPicker
+    field
+    className="w-full"
+    groups={groups}
+    value={model} // null: Auto
+    onValueChange={setModel}
+    unset={{ label: "Auto", detail: "Opus 5.5", onSelect: () => setModel(null) }}
+    labels={{ trigger: (shown) => `Default model: ${shown}` }}
+  />
+</Field>
+```
+
+Its `detail`, faint at the row's end, may say what it follows. Chosen
+(`value` null), the trigger says its `label`, not "Pick a model"; with
+one list, it is the list's first row; with a rail, a row over the rail
+and the list; a search lists it where its label matches.
+`ComposerSelectTrigger` takes `field` too.
+
 - The trigger shows the model, its `badge` (the route it takes, e.g.
   "OpenRouter") and its step ("Opus 5.5 · High", "Opus 5.5 · Off"); a
   model without thinking, its name alone. With `value={null}`, or a
