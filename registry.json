@@ -1292,7 +1292,8 @@
         "Bowl42/agentui/tooltip",
         "Bowl42/agentui/alert-dialog",
         "Bowl42/agentui/input",
-        "Bowl42/agentui/popover"
+        "Bowl42/agentui/popover",
+        "Bowl42/agentui/use-touch-first"
       ],
       "files": [
         {
@@ -1593,7 +1594,8 @@
         "Bowl42/agentui/input-group",
         "Bowl42/agentui/popover",
         "Bowl42/agentui/use-mobile",
-        "Bowl42/agentui/tooltip"
+        "Bowl42/agentui/tooltip",
+        "Bowl42/agentui/use-touch-first"
       ],
       "files": [
         {
@@ -1626,7 +1628,8 @@
         "Bowl42/agentui/tabs",
         "Bowl42/agentui/use-mobile",
         "Bowl42/agentui/tooltip",
-        "Bowl42/agentui/button"
+        "Bowl42/agentui/button",
+        "Bowl42/agentui/use-touch-first"
       ],
       "files": [
         {
@@ -2390,6 +2393,18 @@
       ]
     },
     {
+      "name": "use-touch-first",
+      "type": "registry:hook",
+      "title": "Use Touch First",
+      "description": "Whether the screen is touch-first, whatever its width: `(pointer: coarse)` or `(hover: none)`. Its keyboard is on the screen, so components focus no text field as they open and pickers open as sheets; a desktop with a mouse is not one. Read with useSyncExternalStore.",
+      "files": [
+        {
+          "path": "src/hooks/use-touch-first.ts",
+          "type": "registry:hook"
+        }
+      ]
+    },
+    {
       "name": "virtual-list",
       "type": "registry:component",
       "title": "Virtual List",
@@ -2495,7 +2510,8 @@
         "Bowl42/agentui/spinner",
         "Bowl42/agentui/use-mobile",
         "Bowl42/agentui/field",
-        "Bowl42/agentui/input"
+        "Bowl42/agentui/input",
+        "Bowl42/agentui/use-touch-first"
       ],
       "files": [
         {

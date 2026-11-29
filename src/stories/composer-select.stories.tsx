@@ -9,6 +9,7 @@ import {
   TaskDone01Icon,
 } from "@hugeicons/core-free-icons"
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test"
+import { touchFirst } from "@/stories/touch"
 
 import {
   Composer,
@@ -799,5 +800,27 @@ export const SearchPinned: Story = {
 
     await userEvent.keyboard("{Enter}")
     await expect(args.onValueChange).toHaveBeenCalledWith("new")
+  },
+}
+
+/**
+ * A touch-first screen wider than a phone: the list opens as the
+ * phone's sheet, its search there but not focused (no keyboard over the
+ * list); the chosen item has the focus.
+ */
+export const TouchTablet: Story = {
+  tags: ["!autodocs"],
+  args: { more: 12 },
+  beforeEach: () => touchFirst(),
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Mode: Agent" }))
+    const sheet = await screen.findByRole("dialog", { name: "Mode" })
+    await expect(sheet).toHaveAttribute("data-swipe-direction", "down")
+    await expect(
+      within(sheet).getByRole("searchbox", { name: "Search" })
+    ).toBeVisible()
+    await waitFor(() =>
+      expect(document.activeElement).toHaveAttribute("aria-selected", "true")
+    )
   },
 }

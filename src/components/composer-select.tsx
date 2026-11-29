@@ -40,12 +40,16 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { useTouchFirst } from "@/hooks/use-touch-first"
 
 /** Why it opened or closed, as Base UI tells it: "escape-key", "trigger-press". */
 type ComposerSelectOpenReason = string
 
 type ComposerSelectContextValue = {
+  /** A sheet from the bottom: on a phone, or any touch-first screen. */
   phone: boolean
+  /** A touch-first screen: no text field takes the focus as it opens. */
+  touch: boolean
   /** Its trigger, which the popover keeps clear of the composer by. */
   trigger: React.RefObject<HTMLButtonElement | null>
   value: string | null
@@ -97,7 +101,8 @@ function ComposerSelect({
   onOpenChange?: (open: boolean, reason: ComposerSelectOpenReason) => void
   children: React.ReactNode
 }) {
-  const phone = useIsMobile()
+  const touch = useTouchFirst()
+  const phone = useIsMobile() || touch
   const trigger = React.useRef<HTMLButtonElement>(null)
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen)
   const open = openProp ?? uncontrolledOpen
@@ -108,6 +113,7 @@ function ComposerSelect({
   }
   const context: ComposerSelectContextValue = {
     phone,
+    touch,
     trigger,
     value,
     choose: (next) => {
@@ -358,15 +364,33 @@ function ComposerSelectContent({
   className?: string
   children: React.ReactNode
 }) {
-  const { phone, trigger, setTitle } = useComposerSelect()
+  const { phone, touch, trigger, setTitle } = useComposerSelect()
   const body = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => setTitle(title), [setTitle, title])
-  const focus = () =>
-    initialFocus?.current ??
-    body.current?.querySelector<HTMLElement>(
-      "[data-slot=composer-select-search] input, [data-slot=composer-select-item][tabindex='0']"
-    ) ??
-    true
+  // On a touch-first screen, never a text field: its keyboard would come
+  // up over the list. The chosen item, else the list itself; the
+  // keyboard comes as the reader taps the search.
+  const focus = () => {
+    const given = initialFocus?.current
+    if (touch) {
+      if (given && !given.matches("input, textarea, [contenteditable]"))
+        return given
+      return (
+        body.current?.querySelector<HTMLElement>(
+          "[data-slot=composer-select-item][tabindex='0']"
+        ) ??
+        body.current ??
+        true
+      )
+    }
+    return (
+      given ??
+      body.current?.querySelector<HTMLElement>(
+        "[data-slot=composer-select-search] input, [data-slot=composer-select-item][tabindex='0']"
+      ) ??
+      true
+    )
+  }
 
   if (phone) {
     return (
@@ -379,7 +403,11 @@ function ComposerSelectContent({
           <DrawerTitle>{title}</DrawerTitle>
           <DrawerClose render={<Button size="sm" />}>{doneLabel}</DrawerClose>
         </DrawerHeader>
-        <div ref={body} className="min-h-0 flex-1 overflow-y-auto">
+        <div
+          ref={body}
+          tabIndex={-1}
+          className="min-h-0 flex-1 overflow-y-auto outline-none"
+        >
           {children}
         </div>
         {footer !== undefined && (
@@ -406,7 +434,11 @@ function ComposerSelectContent({
         className
       )}
     >
-      <div ref={body} className="min-h-0 overflow-y-auto overscroll-contain">
+      <div
+        ref={body}
+        tabIndex={-1}
+        className="min-h-0 overflow-y-auto overscroll-contain outline-none"
+      >
         {children}
       </div>
       {footer !== undefined && (

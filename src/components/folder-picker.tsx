@@ -37,6 +37,7 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { composerSelectRow } from "@/components/composer-select"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { useTouchFirst } from "@/hooks/use-touch-first"
 
 /** A starting point of the app's: Home, Recent, a machine's disk. */
 type FolderPickerPlace = { id: string; name: string; icon?: React.ReactNode }
@@ -250,6 +251,9 @@ function FolderPickerPanel({
 }: FolderPickerPanelProps) {
   const labels = { ...defaultLabels, ...labelsProp }
   const mobile = useIsMobile()
+  // Its path field not focused as it opens on a touch-first screen: the
+  // keyboard comes as the reader taps it.
+  const touch = useTouchFirst()
   // The folders on the way to the picked one, it last.
   const chain = React.useMemo(
     () => pathTo(folder, selected) ?? [],
@@ -543,7 +547,7 @@ function FolderPickerPanel({
       className={mobile ? undefined : "me-1 h-7 min-w-0 flex-1"}
       data-folder-picker-path=""
       ref={pathInput}
-      autoFocus={autoFocus}
+      autoFocus={autoFocus && !touch}
       id={pathId}
       aria-label={labels.path}
       placeholder={labels.pathPlaceholder}
@@ -929,15 +933,19 @@ function FolderPicker({
   description?: React.ReactNode
 }) {
   const popup = React.useRef<HTMLDivElement>(null)
+  const touch = useTouchFirst()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         ref={popup}
-        // The path field first, though the places come before it.
+        // The path field first, though the places come before it; on a
+        // touch-first screen the dialog, the keyboard not up at once.
         initialFocus={() =>
-          popup.current?.querySelector<HTMLElement>(
-            "[data-folder-picker-path]"
-          ) ?? true
+          touch
+            ? (popup.current ?? true)
+            : (popup.current?.querySelector<HTMLElement>(
+                "[data-folder-picker-path]"
+              ) ?? true)
         }
         showCloseButton={false}
         size="wide"
