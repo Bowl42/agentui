@@ -5197,10 +5197,16 @@ fixed after, so a conversation never moves to another project
   system's items (added to its padding-end). Every surface that draws its
   own titlebar row honours them the same way: `ViewerOverlay`'s top row
   (a viewer's toolbar, or its own row, Close at its end) and its strip's
-  top, and a touch-first `CoverPage` that reaches the window's top (its
-  header). Where no host variable is set, those rows clear the safe
+  top, a touch-first `CoverPage` that reaches the window's top (its
+  header), and the panel expanded over the window as a sheet or a
+  phone's drawer: its bar, or its content's own (a `Browser`'s tabs, by
+  `useAgentAppPanelBar()`), in the row, past its top offset and clear of
+  its end. Where no host variable is set, those rows clear the safe
   area's top (`env(safe-area-inset-top)`, under a phone's status bar),
-  44px under it.
+  44px under it. A `Dialog` that fills the screen (`size="full"`, a
+  phone's `"wide"`) keeps its top clear of the status band
+  (`env(safe-area-inset-top)`), or of the whole row
+  (`--agent-app-titlebar`) where the host has one, its close button too.
   A window with a Window Controls Overlay but no titlebar of the app's
   (e.g. a narrow one) marks the root, `<html
 data-window-controls-overlay>` (a PWA's `display-mode:

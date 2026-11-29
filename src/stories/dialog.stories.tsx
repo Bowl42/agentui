@@ -326,6 +326,67 @@ export const Full: Story = {
   },
 }
 
+/** A host's system row, set on the root: 64px, its content 24px down. */
+const inASystemRow = {
+  beforeEach: () => {
+    const root = document.documentElement.style
+    root.setProperty("--agent-app-titlebar", "64px")
+    root.setProperty("--agent-app-titlebar-top", "24px")
+    return () => {
+      root.removeProperty("--agent-app-titlebar")
+      root.removeProperty("--agent-app-titlebar-top")
+    }
+  },
+}
+
+/**
+ * Under a host's system row shared with the system's status items
+ * (`--agent-app-titlebar-top` set): the whole row clear above it, its
+ * close button out of the status icons' way; its other sides as ever.
+ */
+export const FullInASystemRow: Story = {
+  ...windowOf("tablet", 1024, 768),
+  ...inASystemRow,
+  tags: ["!autodocs"],
+  render: () => <FullDialog />,
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Read" }))
+    const dialog = await body.findByRole("dialog", { name: "Release notes" })
+    await waitFor(() => {
+      const box = dialog.getBoundingClientRect()
+      expect([box.left, box.top, box.bottom]).toEqual([
+        32,
+        64,
+        window.innerHeight - 32,
+      ])
+    })
+    const close = within(dialog).getByRole("button", { name: "Close" })
+    await expect(close.getBoundingClientRect().top).toBeGreaterThanOrEqual(64)
+  },
+}
+
+/** On a phone's whole screen: its content and close under the row. */
+export const FullPhoneInASystemRow: Story = {
+  ...windowOf("phone", 390, 844),
+  ...inASystemRow,
+  tags: ["!autodocs"],
+  render: () => <FullDialog />,
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Read" }))
+    const dialog = await body.findByRole("dialog", { name: "Release notes" })
+    await waitFor(() =>
+      expect(dialog.getBoundingClientRect().top).toBeCloseTo(0, 0)
+    )
+    const close = within(dialog).getByRole("button", { name: "Close" })
+    await expect(close.getBoundingClientRect().top).toBeCloseTo(64 + 8, 0)
+    await expect(
+      within(dialog)
+        .getByRole("heading", { name: "Release notes" })
+        .getBoundingClientRect().top
+    ).toBeGreaterThanOrEqual(64)
+  },
+}
+
 /** With a max width (a table's preview): centred, as tall as the rest. */
 export const FullWithAMaxWidth: Story = {
   ...windowOf("laptop", 1280, 800),
