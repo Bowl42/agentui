@@ -1,10 +1,12 @@
 "use client"
 
 import * as React from "react"
+import { createPortal } from "react-dom"
 import { cn } from "cn"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   ArrowDown01Icon,
+  ArrowRight01Icon,
   SearchIcon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons"
@@ -27,8 +29,10 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
+  InputGroupSheetContext,
   inputGroupPopupAnchor,
   inputGroupPopupOffset,
+  inputGroupSheetRow,
 } from "@/components/ui/input-group"
 import {
   Tooltip,
@@ -47,6 +51,11 @@ type ComposerSelectContextValue = {
   value: string | null
   /** Chooses `value` and closes. */
   choose: (value: string) => void
+  /** Opens it, as its row in a folded composer's sheet does. */
+  show: () => void
+  /** Its content's title: its row's words in a folded composer's sheet. */
+  title: string
+  setTitle: (title: string) => void
 }
 
 const ComposerSelectContext =
@@ -92,6 +101,7 @@ function ComposerSelect({
   const trigger = React.useRef<HTMLButtonElement>(null)
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen)
   const open = openProp ?? uncontrolledOpen
+  const [title, setTitle] = React.useState("")
   const setOpen = (next: boolean, reason: ComposerSelectOpenReason) => {
     if (openProp === undefined) setUncontrolledOpen(next)
     onOpenChange?.(next, reason)
@@ -104,6 +114,9 @@ function ComposerSelect({
       onValueChange?.(next)
       setOpen(false, "item-press")
     },
+    show: () => setOpen(true, "trigger-press"),
+    title,
+    setTitle,
   }
   return (
     <ComposerSelectContext value={context}>
@@ -150,24 +163,57 @@ function ComposerOptionButton({
   /** Whether a chevron follows its words, as a select's does. */
   chevron?: boolean
 }) {
+  const sheet = React.useContext(InputGroupSheetContext)
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      data-slot="composer-option-button"
-      className={cn(quietPill, className)}
-      {...props}
-    >
-      {children}
-      {chevron && (
-        <HugeiconsIcon
-          icon={ArrowDown01Icon}
-          strokeWidth={2}
-          className="size-3"
-        />
-      )}
-    </Button>
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        data-slot="composer-option-button"
+        className={cn(quietPill, className)}
+        {...props}
+      >
+        {children}
+        {chevron && (
+          <HugeiconsIcon
+            icon={ArrowDown01Icon}
+            strokeWidth={2}
+            className="size-3"
+          />
+        )}
+      </Button>
+      {/* In a composer folded to one line, a row of its sheet. */}
+      {sheet?.body
+        ? createPortal(
+            <button
+              type="button"
+              data-slot="composer-option-row"
+              aria-label={props["aria-label"]}
+              disabled={props.disabled}
+              className={inputGroupSheetRow}
+              onClick={(event) => {
+                sheet.close()
+                props.onClick?.(
+                  event as unknown as Parameters<
+                    NonNullable<typeof props.onClick>
+                  >[0]
+                )
+              }}
+            >
+              {children}
+              {chevron && (
+                <HugeiconsIcon
+                  icon={ArrowRight01Icon}
+                  strokeWidth={2}
+                  className="ms-auto size-3.5"
+                />
+              )}
+            </button>,
+            sheet.body
+          )
+        : null}
+    </>
   )
 }
 
@@ -190,7 +236,8 @@ function ComposerSelectTrigger({
    */
   tooltip?: React.ReactNode
 }) {
-  const { phone, trigger } = useComposerSelect()
+  const { phone, trigger, show, title } = useComposerSelect()
+  const sheet = React.useContext(InputGroupSheetContext)
   const Trigger = phone ? DrawerTrigger : PopoverTrigger
   const button = (
     <Button
@@ -214,21 +261,58 @@ function ComposerSelectTrigger({
       ) : null}
     </>
   )
+  // In a composer folded to one line: a row of its sheet, what it sets
+  // and the choice, that opens the list from the add button.
+  const row = sheet?.body
+    ? createPortal(
+        <button
+          type="button"
+          data-slot="composer-select-row"
+          disabled={props.disabled}
+          className={inputGroupSheetRow}
+          onClick={() => {
+            sheet.close()
+            show()
+          }}
+        >
+          {/* Its words where the other rows' are, past their icons. */}
+          <span aria-hidden className="size-5 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          <span className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0">
+            {children}
+            <HugeiconsIcon
+              icon={ArrowRight01Icon}
+              strokeWidth={2}
+              className="size-3.5"
+            />
+          </span>
+        </button>,
+        sheet.body
+      )
+    : null
   if (!tooltip || phone)
     return (
-      <Trigger data-slot="composer-select-trigger" render={button}>
-        {content}
-      </Trigger>
+      <>
+        <Trigger data-slot="composer-select-trigger" render={button}>
+          {content}
+        </Trigger>
+        {row}
+      </>
     )
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={<Trigger data-slot="composer-select-trigger" render={button} />}
-      >
-        {content}
-      </TooltipTrigger>
-      <TooltipContent>{tooltip}</TooltipContent>
-    </Tooltip>
+    <>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Trigger data-slot="composer-select-trigger" render={button} />
+          }
+        >
+          {content}
+        </TooltipTrigger>
+        <TooltipContent>{tooltip}</TooltipContent>
+      </Tooltip>
+      {row}
+    </>
   )
 }
 
@@ -274,8 +358,9 @@ function ComposerSelectContent({
   className?: string
   children: React.ReactNode
 }) {
-  const { phone, trigger } = useComposerSelect()
+  const { phone, trigger, setTitle } = useComposerSelect()
   const body = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => setTitle(title), [setTitle, title])
   const focus = () =>
     initialFocus?.current ??
     body.current?.querySelector<HTMLElement>(

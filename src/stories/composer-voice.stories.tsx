@@ -93,6 +93,7 @@ function Demo({
   ready = false,
   startDelay = 0,
   holdToTalk = false,
+  holdToTalkDelay,
   atBottom = false,
   shortcut,
   name = "Message",
@@ -139,6 +140,7 @@ function Demo({
   onSubmit?: (value: ComposerValue, options?: { talk: boolean }) => void
   /** Whether a long press on the composer talks, on a touch screen. */
   holdToTalk?: boolean
+  holdToTalkDelay?: number
   /** At the bottom of a conversation, as in an app. */
   atBottom?: boolean
   onStart?: () => void
@@ -187,6 +189,7 @@ function Demo({
             shortcut={shortcut}
             ready={ready}
             holdToTalk={holdToTalk}
+            {...(holdToTalkDelay !== undefined ? { holdToTalkDelay } : {})}
             // The app's words for its key; any other, the default.
             labels={
               shortcut === "AltRight"
@@ -1475,15 +1478,32 @@ export const HoldToTalkNotAPress: Story = {
     finger("pointermove", window, { ...at, y: at.y - 30 })
     await wait(600)
     finger("pointerup", window, { ...at, y: at.y - 30 })
-    const send = screen.getByRole("button", { name: "Send" })
-    finger("pointerdown", send, middleOf(send))
+    // A control's own press: on one line, the add button.
+    const add = screen.getByRole("button", { name: "Add and settings" })
+    finger("pointerdown", add, middleOf(add))
     await wait(600)
-    finger("pointerup", window, middleOf(send))
+    finger("pointerup", window, middleOf(add))
     finger("pointerdown", rootOf(), { ...at, pointerType: "mouse" })
     await wait(600)
     finger("pointerup", window, { ...at, pointerType: "mouse" })
     await expect(args.onStart).not.toHaveBeenCalled()
     await expect(overlayOf()).toBeNull()
+  },
+}
+
+/** `holdToTalkDelay`: held 600ms of 900, not yet a take; 900, one. */
+export const HoldToTalkDelay: Story = {
+  ...onAPhoneScreen,
+  tags: ["!autodocs"],
+  args: { holdToTalk: true, holdToTalkDelay: 900, live: true, atBottom: true },
+  play: async ({ args }) => {
+    const at = middleOf(rootOf())
+    finger("pointerdown", rootOf(), at)
+    await wait(600)
+    await expect(args.onStart).not.toHaveBeenCalled()
+    await waitFor(() => expect(args.onStart).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(targetOf("cancel")).toBeVisible())
+    finger("pointerup", window, at)
   },
 }
 

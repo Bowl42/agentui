@@ -191,6 +191,8 @@ type DemoProps = {
   dropDetail?: boolean
   /** A phone folds permissions and usage into the options sheet. */
   options?: boolean
+  /** On one line; by default by its width. */
+  oneLine?: boolean
 }
 
 function Demo({
@@ -212,6 +214,7 @@ function Demo({
   completes = false,
   dropDetail = false,
   options = true,
+  oneLine,
 }: DemoProps) {
   const [value, setValue] = React.useState(initial)
   const [project, setProject] = React.useState<string | null>("agentui")
@@ -249,6 +252,7 @@ function Demo({
         error={error}
         onRetry={onRetry}
         history={sent}
+        {...(oneLine !== undefined ? { oneLine } : {})}
         labels={
           dropDetail
             ? { dropDetail: "Files from the workspace are added as references" }
@@ -998,7 +1002,7 @@ const phone = {
  */
 export const Phone: Story = {
   ...phone,
-  args: { options: true },
+  args: { options: true, oneLine: false },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Options" })).toBeVisible()
     await expect(
@@ -1011,7 +1015,7 @@ export const Phone: Story = {
 /** The options sheet: a row a setting, its value; a row opens its picker. */
 export const PhoneOptions: Story = {
   ...phone,
-  args: { options: true },
+  args: { options: true, oneLine: false },
   play: async ({ canvas, step }) => {
     await step("opens the sheet", async () => {
       await userEvent.click(canvas.getByRole("button", { name: "Options" }))
@@ -1032,7 +1036,7 @@ export const PhoneOptions: Story = {
 export const PhoneOptionsPermissions: Story = {
   ...phone,
   tags: ["!autodocs"],
-  args: { options: true },
+  args: { options: true, oneLine: false },
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Options" }))
     const sheet = await screen.findByRole("dialog", { name: "Options" })
@@ -1052,7 +1056,7 @@ export const PhoneOptionsPermissions: Story = {
  */
 export const Narrow: Story = {
   tags: ["!autodocs"],
-  args: { options: true },
+  args: { options: true, oneLine: false },
   decorators: [
     (Story) => (
       <div className="w-96">
@@ -1097,7 +1101,12 @@ function NarrowingRow({ width }: { width: number }) {
   ])
   return (
     <div data-width={width} style={{ width }}>
-      <Composer value={value} onValueChange={setValue} submitDisabled>
+      <Composer
+        value={value}
+        onValueChange={setValue}
+        submitDisabled
+        oneLine={false}
+      >
         <ComposerEditor aria-label={`Message ${width}`} />
         <FullToolbar reason="Waiting for 1 upload" options />
       </Composer>
@@ -1200,7 +1209,7 @@ function AccountPicker() {
 function CrowdedRow({ width }: { width: number }) {
   return (
     <div data-width={width} style={{ width }}>
-      <Composer>
+      <Composer oneLine={false}>
         <ComposerEditor aria-label={`Message ${width}`} />
         <FullToolbar options extra={<AccountPicker />} />
       </Composer>
@@ -1274,7 +1283,7 @@ function EndpointPicker() {
 
 function CompactComposer() {
   return (
-    <Composer>
+    <Composer oneLine={false}>
       <ComposerEditor aria-label="Message" />
       <FullToolbar options compact extra={<EndpointPicker />} />
     </Composer>

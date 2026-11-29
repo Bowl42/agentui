@@ -120,7 +120,9 @@ import { ButtonGroup } from "@/components/ui/button-group"
 import {
   InputGroup,
   InputGroupButton,
+  InputGroupSheetContext,
   inputGroupPopupOffset,
+  inputGroupSheetRow,
 } from "@/components/ui/input-group"
 import {
   DropdownMenu,
@@ -280,6 +282,11 @@ type ComposerLabels = {
   attach: string
   /** The add button's name, with a menu. */
   add: string
+  /**
+   * In a composer on one line (`oneLine`), the add button's name and its
+   * sheet's title: it holds the files and the toolbar's settings.
+   */
+  tools: string
   /** The add menu's item that picks files. */
   upload: string
   expand: string
@@ -349,6 +356,7 @@ const defaultLabels: ComposerLabels = {
       : `Steer · ${modifier}-click to queue`,
   attach: "Attach files",
   add: "Add",
+  tools: "Add and settings",
   upload: "Upload files",
   expand: "Expand",
   collapse: "Collapse",
@@ -789,6 +797,18 @@ type ComposerContextValue = {
   suggesting: boolean
   /** A list of suggestions opens (true) or closes (false). */
   suggest: (open: boolean) => void
+  /** Whether it is on one line (`oneLine`): add, the text, send or the mic. */
+  line: boolean
+  /**
+   * Whether there is something the end of the line acts on: text or
+   * chips to send, a turn to stop, a message being edited. Else, on one
+   * line, the mic stands there in place of send.
+   */
+  sendable: boolean
+  /** How many mics and toolbars are mounted, as they register. */
+  voices: number
+  addVoice: () => () => void
+  addToolbar: () => () => void
 }
 
 /** A value that changes often, read with `useSyncExternalStore`. */
@@ -2144,6 +2164,14 @@ type ComposerProps = Omit<
    * `"trigger"`, by the button that opened it, over the text if need be.
    */
   popups?: "composer" | "trigger"
+  /**
+   * On one line: add, the text and, at its end, send, the mic while
+   * there is nothing to send, or stop while a turn runs; the toolbar's
+   * tools in a sheet the add button opens, a row each. The text grows up
+   * from one line as it does. By default, where the composer is under
+   * 28rem wide, as on a phone; `true` or `false` always or never.
+   */
+  oneLine?: boolean
 }
 
 function Composer(props: ComposerProps) {
@@ -2199,6 +2227,7 @@ function ComposerForm({
   complete,
   completeDelay = 400,
   popups = "composer",
+  oneLine,
   className,
   children,
   onPaste,
@@ -2238,6 +2267,32 @@ function ComposerForm({
   const group = React.useRef<HTMLDivElement>(null)
   const interrupt = React.useRef(false)
   const [voice, setVoice] = React.useState<VoiceSession | null>(null)
+  // On one line by its own width, not the window's.
+  const [narrow, setNarrow] = React.useState(false)
+  React.useLayoutEffect(() => {
+    const form = group.current?.parentElement
+    if (oneLine !== undefined || !form || typeof ResizeObserver === "undefined")
+      return
+    const check = () => {
+      const rem =
+        parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+      setNarrow(form.clientWidth < 28 * rem)
+    }
+    check()
+    const observer = new ResizeObserver(check)
+    observer.observe(form)
+    return () => observer.disconnect()
+  }, [oneLine])
+  const [voices, setVoices] = React.useState(0)
+  const addVoice = React.useCallback(() => {
+    setVoices((count) => count + 1)
+    return () => setVoices((count) => count - 1)
+  }, [])
+  const [toolbars, setToolbars] = React.useState(0)
+  const addToolbar = React.useCallback(() => {
+    setToolbars((count) => count + 1)
+    return () => setToolbars((count) => count - 1)
+  }, [])
   const focusAfterTalkRef = React.useRef(false)
   const focusAfterTalk = React.useCallback(() => {
     focusAfterTalkRef.current = true
@@ -3027,6 +3082,9 @@ function ComposerForm({
     editor.focus()
   }
 
+  // On one line where it has a toolbar to fold, and not while expanded
+  // or recording, which take the toolbar's row and the editor's place.
+  const line = (oneLine ?? narrow) && toolbars > 0 && !expanded && !inBox(voice)
   const context: ComposerContextValue = {
     status,
     followUp,
@@ -3085,6 +3143,11 @@ function ComposerForm({
     focus: () => editor.focus(),
     suggesting: suggesting > 0,
     suggest: (open) => setSuggesting((count) => count + (open ? 1 : -1)),
+    line,
+    sendable: !isEmpty(value) || status !== "ready" || editing !== false,
+    voices,
+    addVoice,
+    addToolbar,
   }
 
   return (
@@ -3096,6 +3159,7 @@ function ComposerForm({
         data-dragging-files={dragging === "files" ? "" : undefined}
         data-expanded={expanded ? "" : undefined}
         data-editing={editing ? "" : undefined}
+        data-one-line={line ? "" : undefined}
         className={cn("w-full", className)}
         onSubmit={handleSubmit}
         onPasteCapture={handlePaste}
@@ -3194,7 +3258,12 @@ function ComposerForm({
             // :disabled, which shadcn's look keys on): its buttons do not
             // dim again inside it.
             disabled &&
-              "bg-muted opacity-60 dark:bg-muted [&_button:is(:disabled,[data-disabled])]:opacity-100"
+              "bg-muted opacity-60 dark:bg-muted [&_button:is(:disabled,[data-disabled])]:opacity-100",
+            // On one line: add, the text and its end in a row, at its
+            // foot as the text grows; what goes over it (files, a shelf)
+            // a row each. A pill while it is one line.
+            line &&
+              "flex-row flex-wrap items-end rounded-3xl [&>*:not([data-slot=composer-editor])]:basis-full"
           )}
         >
           {children}
@@ -4084,6 +4153,8 @@ function ComposerEditor({
         className={cn(
           "relative w-full min-w-0 flex-none",
           expanded && "min-h-0 flex-1",
+          // On one line, between add and send.
+          composer.line && "order-2 w-auto flex-1",
           // While recording, the draft as it will be takes its place.
           inBox(composer.voice) && "hidden"
         )}
@@ -4119,6 +4190,10 @@ function ComposerEditor({
                 // are 28px, for the chips' 24px. One line to eight, then it
                 // scrolls.
                 "max-h-[calc(8lh+1rem)] min-h-[calc(1lh+1rem)] w-full overflow-y-auto px-4 pt-3 pb-1 text-base leading-6 break-words whitespace-pre-wrap outline-none has-data-[slot=composer-chip]:leading-7",
+                // On one line, as tall as the toolbar's row: 44px, 48 on
+                // a phone; its text by the add button.
+                composer.line &&
+                  "max-h-[calc(8lh+(--spacing(11))-1lh)] min-h-0 px-1 py-[calc((--spacing(11)-1lh)/2)] max-sm:max-h-[calc(8lh+(--spacing(12))-1lh)] max-sm:py-[calc((--spacing(12)-1lh)/2)]",
                 // A secret asked about: a mono chip.
                 "[&_code]:rounded-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:py-1 [&_code]:font-mono [&_code]:text-2sm [&_code]:ring-1 [&_code]:ring-border [&_code]:ring-inset dark:[&_code]:bg-background",
                 // grid: clear (room for the 40px expand button)
@@ -4141,7 +4216,9 @@ function ComposerEditor({
             aria-hidden
             className={cn(
               "pointer-events-none absolute inset-x-4 top-3 truncate text-base leading-6 text-subtle-foreground select-none",
-              expanded && "inset-x-6 top-5"
+              expanded && "inset-x-6 top-5",
+              composer.line &&
+                "inset-x-1 top-[calc((--spacing(11)-1lh)/2)] max-sm:top-[calc((--spacing(12)-1lh)/2)]"
             )}
           >
             {placeholder}
@@ -5569,7 +5646,7 @@ function SuggestionContent({
 // or the next shelf, so a joint has one hairline.
 const composerShelf =
   // grid: clear (16px under the composer and 4px above it)
-  "relative mx-2 -mb-4 rounded-t-xl border border-b-0 border-foreground/5 bg-muted/50 px-1 pt-1 pb-5 motion-safe:transition-opacity motion-pop motion-safe:starting:opacity-0 dark:bg-black/40 [&:has(+[data-composer-shelf])]:mb-0 [&:has(+[data-composer-shelf])]:pb-1 [[data-composer-shelf]+&]:rounded-t-none"
+  "relative mx-2 -mb-4 rounded-t-xl border border-b-0 border-foreground/5 bg-muted/50 px-1 pt-1 pb-5 motion-safe:transition-opacity motion-pop motion-safe:starting:opacity-0 dark:bg-black/40 [&:has(+[data-composer-shelf])]:mb-0 [&:has(+[data-composer-shelf])]:pb-1 [[data-composer-shelf]+&]:rounded-t-none [&:has(~[data-slot=composer][data-one-line])]:mx-4 in-data-one-line:mx-4"
 
 /**
  * Over the composer, tucked under its top edge, a little narrower. Several
@@ -5802,12 +5879,24 @@ function ComposerToolbar({
   const voice = composer.voice
   const toolbar = React.useRef<HTMLDivElement>(null)
   const fold = useToolbarFold(toolbar)
+  const { line, addToolbar, labels } = composer
+  React.useEffect(addToolbar, [addToolbar])
+  // On one line, its tools out of sight but mounted, each a row of the
+  // sheet the add button opens, rendered there while it is open.
+  const [sheetOpen, setSheetOpen] = React.useState(false)
+  const [body, setBody] = React.useState<HTMLElement | null>(null)
+  const sheet = React.useMemo(
+    () => (line ? { body, close: () => setSheetOpen(false) } : null),
+    [line, body]
+  )
+  if (!line && sheetOpen) setSheetOpen(false)
   return (
     <div
       ref={toolbar}
       role="toolbar"
       data-slot="composer-toolbar"
       data-folded={fold > 0 ? fold : undefined}
+      data-one-line={line || undefined}
       className={cn(
         "group/composer-toolbar @container/composer-toolbar order-last flex h-11 w-full min-w-0 shrink-0 cursor-text items-center gap-0.5 pe-2 max-sm:h-12 max-sm:gap-0",
         // grid: track (its first button's glyph on the composer's leading
@@ -5819,7 +5908,9 @@ function ComposerToolbar({
         "[&_[data-slot=usage-meter-breakdown]]:gap-1 [&_[data-slot=usage-meter-breakdown]]:px-2 [&_[data-slot=usage-meter-breakdown]]:text-xs [&_[data-slot=usage-meter-breakdown]]:font-normal [&_[data-slot=usage-meter-breakdown]]:text-subtle-foreground [&_[data-slot=usage-meter-breakdown]]:hover:text-foreground [&_[data-slot=usage-meter-breakdown]]:aria-expanded:text-foreground @max-lg/composer-toolbar:[&_[data-slot=usage-meter-value]:not([data-compact]_*)]:hidden",
         // grid: mark (the meter's bar)
         "[&_[data-slot=usage-meter-graphic][data-variant=bar]]:h-1 [&_[data-slot=usage-meter-graphic][data-variant=bar]]:w-5.5 [&_[data-slot=usage-meter-graphic][data-variant=bar]]:bg-muted [&_[data-slot=usage-meter-graphic][data-variant=bar]]:ring-1 [&_[data-slot=usage-meter-graphic][data-variant=bar]]:ring-border [&_[data-slot=usage-meter-graphic][data-variant=bar]]:ring-inset [&_[data-slot=usage-meter-graphic][data-variant=bar]>span]:bg-muted-foreground",
-        className
+        className,
+        // On one line, its buttons are the line's, beside the text.
+        line && "contents"
       )}
       onClick={(event) => {
         onClick?.(event)
@@ -5827,7 +5918,56 @@ function ComposerToolbar({
       }}
       {...props}
     >
-      <div className={inBox(voice) ? "hidden" : "contents"}>{children}</div>
+      {line ? (
+        <Drawer open={sheetOpen} onOpenChange={setSheetOpen} showSwipeHandle>
+          <DrawerTrigger
+            render={
+              <ComposerButton
+                data-slot="composer-tools"
+                // Where a picker opened from its sheet opens from.
+                data-input-group-fold=""
+                aria-label={labels.tools}
+                disabled={composer.disabled}
+                // grid: track (its glyph where the text would start, 16px
+                // in; centred in the line's 44px, 48 on a phone)
+                className="order-1 my-2 ms-2 transition-colors max-sm:my-1 max-sm:ms-1"
+              />
+            }
+          >
+            <HugeiconsIcon icon={PlusSignIcon} strokeWidth={2} />
+          </DrawerTrigger>
+          <DrawerContent data-slot="composer-tools-content">
+            <DrawerHeader className="px-4 pt-1 pb-2 group-data-[swipe-axis=y]/drawer-popup:text-start">
+              <DrawerTitle className="text-md font-semibold">
+                {labels.tools}
+              </DrawerTitle>
+            </DrawerHeader>
+            <div
+              ref={setBody}
+              data-slot="composer-tools-rows"
+              className={cn(
+                "flex min-h-0 flex-col overflow-y-auto",
+                // A row each, a hairline between: no menu's rules.
+                "[&_[data-slot=dropdown-menu-separator]]:hidden",
+                // An options sheet's rows stand for the tools it folds.
+                "has-[[data-slot=composer-options-item]]:[&_[data-slot=composer-options-fold-rows]]:hidden"
+              )}
+            />
+          </DrawerContent>
+        </Drawer>
+      ) : null}
+      <InputGroupSheetContext value={sheet}>
+        <div
+          data-slot="composer-toolbar-tools"
+          className={cn(
+            inBox(voice) ? "hidden" : "contents",
+            // On one line, only the mic and send in sight.
+            line && "[&>*:not([data-line-keep])]:hidden"
+          )}
+        >
+          {children}
+        </div>
+      </InputGroupSheetContext>
       {inBox(voice) ? <VoiceControls voice={voice} /> : null}
     </div>
   )
@@ -5879,6 +6019,10 @@ function ComposerOptions({
   /** Its rows, `ComposerOptionsItem`s. */
   children: React.ReactNode
 }) {
+  const sheet = React.useContext(InputGroupSheetContext)
+  // On one line, its rows are the add button's sheet's.
+  if (sheet)
+    return sheet.body ? createPortal(<>{children}</>, sheet.body) : null
   return (
     <Drawer
       {...(open !== undefined ? { open } : {})}
@@ -5928,15 +6072,18 @@ function ComposerOptionsItem({
   /** At its end, in grey: "Ask first", "76k of 200k". */
   value?: React.ReactNode
 }) {
+  const sheet = React.useContext(InputGroupSheetContext)
   return (
     <button
       type="button"
       data-slot="composer-options-item"
-      className={cn(
-        "flex h-13 w-full items-center gap-3 border-t px-4 text-start text-md outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset [&_svg]:shrink-0 [&>svg]:size-5 [&>svg]:text-muted-foreground",
-        className
-      )}
+      className={cn(inputGroupSheetRow, className)}
       {...props}
+      onClick={(event) => {
+        // In the add button's sheet, that sheet gives way to what it opens.
+        sheet?.close()
+        props.onClick?.(event)
+      }}
     >
       {icon}
       <span className="min-w-0 flex-1 truncate">{children}</span>
@@ -5979,6 +6126,15 @@ function ComposerOptionsFold({
   children: React.ReactNode
 }) {
   const inPlace = compact || keep
+  // On one line, its rows together in the add button's sheet, where an
+  // options sheet's rows (`ComposerOptionsItem`) stand for them instead.
+  const sheet = React.useContext(InputGroupSheetContext)
+  const [rows, setRows] = React.useState<HTMLElement | null>(null)
+  const close = sheet?.close
+  const inner = React.useMemo(
+    () => (close ? { body: rows, close } : null),
+    [close, rows]
+  )
   return (
     <div
       data-slot="composer-options-fold"
@@ -5993,13 +6149,25 @@ function ComposerOptionsFold({
         inPlace && !keep && "group-data-[folded=2]/composer-toolbar:hidden"
       )}
     >
-      {children}
+      {sheet?.body
+        ? createPortal(
+            <div
+              ref={setRows}
+              data-slot="composer-options-fold-rows"
+              className="contents"
+            />,
+            sheet.body
+          )
+        : null}
+      <InputGroupSheetContext value={inner}>{children}</InputGroupSheetContext>
     </div>
   )
 }
 
 /** Picks files, from `ComposerAttach`'s menu. */
 const AttachContext = React.createContext<(() => void) | null>(null)
+/** Its items drawn as rows of the add button's sheet, on one line. */
+const AttachSheetContext = React.createContext<(() => void) | null>(null)
 
 /**
  * The add button: "+" at the toolbar's start. Alone it picks files; with
@@ -6024,6 +6192,7 @@ function ComposerAttach({
   const input = React.useRef<HTMLInputElement>(null)
   const trigger = React.useRef<HTMLButtonElement>(null)
   const pick = React.useCallback(() => input.current?.click(), [])
+  const sheet = React.useContext(InputGroupSheetContext)
   // The picker the app's `actionsRef.pickFiles()` opens.
   const { pickerRef, takesFiles } = composer
   React.useEffect(() => {
@@ -6093,6 +6262,38 @@ function ComposerAttach({
           {icon ?? <HugeiconsIcon icon={PlusSignIcon} strokeWidth={2} />}
         </ComposerButton>
       )}
+      {/* On one line, its items (or picking files) rows of the sheet. */}
+      {sheet?.body
+        ? createPortal(
+            children ? (
+              <AttachContext value={composer.takesFiles ? pick : null}>
+                <AttachSheetContext value={sheet.close}>
+                  {children}
+                </AttachSheetContext>
+              </AttachContext>
+            ) : (
+              <button
+                type="button"
+                data-slot="composer-attach-row"
+                disabled={composer.disabled || disabled}
+                className={inputGroupSheetRow}
+                onClick={() => {
+                  // Picked in the press, as a browser asks; then closed.
+                  pick()
+                  sheet.close()
+                }}
+              >
+                {icon ?? (
+                  <HugeiconsIcon icon={Attachment01Icon} strokeWidth={2} />
+                )}
+                <span className="min-w-0 flex-1 truncate">
+                  {composer.labels.attach}
+                </span>
+              </button>
+            ),
+            sheet.body
+          )
+        : null}
       {composer.takesFiles ? (
         <input
           ref={input}
@@ -6124,6 +6325,27 @@ function ComposerAttachItem({
   /** At its end, in grey: "⌘U", "@". */
   shortcut?: React.ReactNode
 }) {
+  const close = React.useContext(AttachSheetContext)
+  // A row of the add button's sheet, on one line: no shortcut, on a
+  // screen that has no keys for it.
+  if (close)
+    return (
+      <button
+        type="button"
+        data-slot="composer-attach-row"
+        disabled={props.disabled}
+        className={cn(inputGroupSheetRow, className)}
+        onClick={(event) => {
+          props.onClick?.(
+            event as unknown as Parameters<NonNullable<typeof props.onClick>>[0]
+          )
+          close()
+        }}
+      >
+        {icon}
+        <span className="min-w-0 flex-1 truncate">{children}</span>
+      </button>
+    )
   return (
     <DropdownMenuItem
       className={cn(
@@ -6225,13 +6447,22 @@ function ComposerSubmit({
     <HugeiconsIcon icon={StopIcon} strokeWidth={2} className="size-3.5" />
   )
 
+  // On one line, the mic stands in its place while there is nothing to
+  // send.
+  const line = composer.line
   return (
     <div
       data-slot="composer-submit-group"
+      data-line-keep={line || undefined}
       // The toolbar's gaps between them, as when they were its own.
       className={cn(
         "flex min-w-0 items-center gap-0.5 max-sm:gap-0",
-        className
+        className,
+        // Centred in the line's 44px, 48 on a phone, as far from its end
+        // as from its top and foot.
+        line &&
+          "order-3 ms-0 h-11 shrink-0 pe-[calc((--spacing(11)-(--spacing(8)))/2)] max-sm:h-12 max-sm:pe-[calc((--spacing(12)-(--spacing(9)))/2)]",
+        line && !composer.sendable && composer.voices > 0 && "hidden"
       )}
     >
       {reason && unavailable ? (
@@ -6239,7 +6470,10 @@ function ComposerSubmit({
           id={reasonId}
           data-slot="composer-submit-reason"
           // The first to go from a narrow toolbar; still its description.
-          className="me-2 min-w-0 truncate text-xs text-subtle-foreground @max-xl/composer-toolbar:hidden"
+          className={cn(
+            "me-2 min-w-0 truncate text-xs text-subtle-foreground @max-xl/composer-toolbar:hidden",
+            line && "hidden"
+          )}
         >
           {reason}
         </span>
@@ -6436,8 +6670,8 @@ function keyName(code: string) {
 }
 
 /**
- * Pressed this long, the composer (`holdToTalk`) talks: before a touch
- * screen's own long press selects text or opens its menu.
+ * Pressed this long by default, the composer (`holdToTalk`) talks:
+ * before a touch screen's own long press selects text or opens its menu.
  */
 const longPressDelay = 400
 
@@ -6540,6 +6774,7 @@ function ComposerVoice({
   shortcut,
   ready = false,
   holdToTalk = false,
+  holdToTalkDelay = longPressDelay,
   labels,
   className,
   onClick,
@@ -6608,12 +6843,25 @@ function ComposerVoice({
    * A tap types, as ever.
    */
   holdToTalk?: boolean
+  /** How long a finger is held still on the composer before it talks, in ms. */
+  holdToTalkDelay?: number
   labels?: Partial<ComposerVoiceLabels>
 }) {
   const composer = useComposer()
   const [editor] = useLexicalComposerContext()
   const all = { ...defaultVoiceLabels, ...labels }
   const [session, setSession] = React.useState<VoiceState | null>(null)
+  const { addVoice } = composer
+  React.useEffect(addVoice, [addVoice])
+  // On one line, at its end while there is nothing to send, centred in
+  // the line's 44px (48 on a phone); send there once there is.
+  const line =
+    composer.line &&
+    cn(
+      // Its colours change as ever; its place does not glide.
+      "order-3 my-2 me-2 transition-colors max-sm:my-1 max-sm:me-1",
+      composer.sendable && "hidden"
+    )
   // Asked to start, not started or refused yet (the browser may ask for
   // the microphone meanwhile).
   const [starting, setStarting] = React.useState(false)
@@ -7060,11 +7308,12 @@ function ComposerVoice({
     }
   }, [session])
 
-  // The long press: a finger held still on the composer for 400ms. Not
-  // the platform's text gestures: the editor's text, while it has the
-  // focus, keeps its own (select, the caret, paste); with the keyboard
-  // down, the whole composer is the press's, the editor too. Controls
-  // keep theirs. A tap types, as ever.
+  // The long press: a finger held still on the composer (400ms by
+  // default). Not the platform's text gestures: the editor's text, while
+  // it has the focus, keeps its own (select, the caret, paste); with the
+  // keyboard down, the whole composer is the press's, the editor too.
+  // Controls keep theirs. A tap types, as ever.
+  const coarse = useCoarsePointer()
   React.useEffect(() => {
     const root = editor.getRootElement()
     const box = root?.closest<HTMLElement>("[data-slot=composer]")
@@ -7101,6 +7350,28 @@ function ComposerVoice({
       timer: ReturnType<typeof setTimeout>
       restore: (() => void) | null
     } | null = null
+    // With the keyboard down, on a touch screen, no selection, callout or
+    // loupe from a press at all, before one is known to be held: the
+    // platform settles a touch's gestures as it starts. A tap then
+    // focuses the editor itself, its caret where the finger was.
+    let restoreIdle: (() => void) | null = null
+    const idle = () => {
+      const focused = root.contains(document.activeElement)
+      if (coarse && !focused) {
+        if (restoreIdle) return
+        const restoreRoot = withoutText(root)
+        const restoreBox = withoutText(box)
+        restoreIdle = () => {
+          restoreRoot()
+          restoreBox()
+        }
+      } else if (restoreIdle && !press?.started) {
+        restoreIdle()
+        restoreIdle = null
+      }
+    }
+    // Once the focus has moved: during focusout it is on no element yet.
+    const focusMoved = () => queueMicrotask(idle)
     const end = () => {
       if (!press) return
       clearTimeout(press.timer)
@@ -7114,6 +7385,7 @@ function ComposerVoice({
         done.restore?.()
         window.removeEventListener("touchmove", still)
         window.removeEventListener("touchend", still)
+        idle()
       })
     }
     // Held, the finger's moves and its lifting are the take's: no
@@ -7128,7 +7400,25 @@ function ComposerVoice({
         end()
     }
     const up = (event: PointerEvent) => {
-      if (press && event.pointerId === press.id) end()
+      if (!press || event.pointerId !== press.id) return
+      const tap = !press.started && event.type === "pointerup"
+      end()
+      if (
+        !tap ||
+        !restoreIdle ||
+        !(event.target instanceof Node) ||
+        !root.contains(event.target)
+      )
+        return
+      restoreIdle()
+      restoreIdle = null
+      root.focus({ preventScroll: true })
+      const range = rangeAt(event.clientX, event.clientY)
+      const selection = getSelection()
+      if (range && selection) {
+        selection.removeAllRanges()
+        selection.addRange(range)
+      }
     }
     const down = (event: PointerEvent) => {
       if (
@@ -7154,16 +7444,19 @@ function ComposerVoice({
         timer: setTimeout(() => {
           if (press !== current) return
           current.started = true
-          const restoreRoot = withoutText(root)
-          const restoreBox = withoutText(box)
-          current.restore = () => {
-            restoreRoot()
-            restoreBox()
+          // Without text already, with the keyboard down.
+          if (!restoreIdle) {
+            const restoreRoot = withoutText(root)
+            const restoreBox = withoutText(box)
+            current.restore = () => {
+              restoreRoot()
+              restoreBox()
+            }
           }
           window.addEventListener("touchmove", still, { passive: false })
           window.addEventListener("touchend", still, { passive: false })
           holdTalkRef.current(current.id, current.x, focused)
-        }, longPressDelay),
+        }, holdToTalkDelay),
       }
       press = current
       window.addEventListener("pointermove", move)
@@ -7177,13 +7470,20 @@ function ComposerVoice({
     box.addEventListener("pointerdown", down)
     box.addEventListener("contextmenu", menu)
     document.addEventListener("selectstart", menu)
+    root.addEventListener("focusin", focusMoved)
+    root.addEventListener("focusout", focusMoved)
+    idle()
     return () => {
       end()
+      restoreIdle?.()
+      restoreIdle = null
       box.removeEventListener("pointerdown", down)
       box.removeEventListener("contextmenu", menu)
       document.removeEventListener("selectstart", menu)
+      root.removeEventListener("focusin", focusMoved)
+      root.removeEventListener("focusout", focusMoved)
     }
-  }, [holdToTalk, editor])
+  }, [holdToTalk, holdToTalkDelay, coarse, editor])
 
   // Whether a press records at once, or is opening the microphone.
   const state = starting ? all.starting : ready ? all.ready : ""
@@ -7257,9 +7557,11 @@ function ComposerVoice({
           start(false)
       }}
       onContextMenu={(event) => event.preventDefault()}
+      data-line-keep={(composer.line && !inputs?.length) || undefined}
       className={cn(
         "touch-none select-none data-ready:text-foreground data-starting:text-foreground",
-        !inputs?.length && className
+        !inputs?.length && className,
+        !inputs?.length && line
       )}
       {...props}
     >
@@ -7328,9 +7630,11 @@ function ComposerVoice({
       <ButtonGroup
         ref={group}
         data-slot="composer-voice-group"
+        data-line-keep={composer.line || undefined}
         className={cn(
           "rounded-lg has-aria-expanded:bg-muted has-aria-expanded:text-foreground dark:has-aria-expanded:bg-muted/50",
-          className
+          className,
+          line
         )}
       >
         {mic}

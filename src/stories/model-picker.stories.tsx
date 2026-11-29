@@ -264,7 +264,7 @@ function Demo({
   const [purposes, setPurposes] = React.useState(initialPurposes)
   return (
     <div className="flex w-2xl max-w-full flex-col pt-96">
-      <Composer>
+      <Composer oneLine={false}>
         <ComposerEditor aria-label="Message" placeholder="Ask anything" />
         <ComposerToolbar>
           <ModelPicker
@@ -1653,7 +1653,7 @@ const edgePurposes: ModelPurpose[] = [
 export const Edges: Story = {
   render: (args) => (
     <div className="flex w-2xl max-w-full flex-col pt-96">
-      <Composer>
+      <Composer oneLine={false}>
         <ComposerEditor aria-label="Message" placeholder="Ask anything" />
         <ComposerToolbar>
           <ModelPicker
