@@ -4054,6 +4054,69 @@ export const TabletPanelExpand: Story = {
 }
 
 /**
+ * Expanded over the window in a host's system row shared with the
+ * system's status items (`--agent-app-titlebar-top` set): its bar in the
+ * row, the content's own (the browser's tabs) too, past the row's top
+ * offset, its buttons clear of the status icons
+ * (`--agent-app-titlebar-end`).
+ */
+export const TabletPanelExpandSystemRow: Story = {
+  ...viewport("tablet", 768, 1024),
+  args: { sidebar: null },
+  tags: ["!autodocs"],
+  beforeEach: () => {
+    const root = document.documentElement.style
+    root.setProperty("--agent-app-titlebar", "52px")
+    root.setProperty("--agent-app-titlebar-top", "8px")
+    root.setProperty("--agent-app-titlebar-end", "120px")
+    return () => {
+      root.removeProperty("--agent-app-titlebar")
+      root.removeProperty("--agent-app-titlebar-top")
+      root.removeProperty("--agent-app-titlebar-end")
+    }
+  },
+  render: () => <App />,
+  play: async ({ canvas }) => {
+    await userEvent.click(
+      within(canvas.getByRole("banner")).getByRole("button", {
+        name: "Browser",
+      })
+    )
+    const sheet = await body.findByRole("dialog", { name: "Browser" })
+    await waitFor(() => expect(sheet).toBeVisible())
+    await userEvent.click(within(sheet).getByRole("button", { name: "Expand" }))
+    await expect(sheet).toHaveAttribute("data-expanded")
+    const row = await waitFor(() => {
+      const found = sheet.querySelector<HTMLElement>(
+        "[data-slot=agent-app-panel-row]"
+      )
+      expect(found).not.toBeNull()
+      return found!
+    })
+    await waitFor(() => {
+      const box = row.getBoundingClientRect()
+      expect([Math.round(box.top), Math.round(box.height)]).toEqual([8, 44])
+    })
+    // The browser's own bar in it.
+    await expect(row.querySelector("[data-slot=browser-bar]")).not.toBeNull()
+    await waitFor(() => {
+      for (const button of within(row).getAllByRole("button"))
+        expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(
+          window.innerWidth - 120
+        )
+    })
+    await userEvent.click(
+      within(sheet).getByRole("button", { name: "Collapse" })
+    )
+    await expect(
+      sheet.querySelector("[data-slot=agent-app-panel-row]")
+    ).toBeNull()
+    await userEvent.keyboard("{Escape}")
+    await waitFor(() => expect(body.queryByRole("dialog")).toBeNull())
+  },
+}
+
+/**
  * A landscape touch screen, 1024×640, wide enough for the desktop's
  * layout: the panel beside the conversation, the sidebar folded to the
  * rail to leave the conversation its 600px. Sizes for a finger follow the

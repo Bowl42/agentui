@@ -1642,10 +1642,15 @@ function BrowserPane({
     const measure = () => {
       const pane = element.getBoundingClientRect()
       const row = barContainer.getBoundingClientRect()
+      const inside = row.left + barContainer.clientLeft
       const next = {
         // From inside its border: where its positioned children start.
-        left: Math.round(pane.left - row.left - barContainer.clientLeft),
-        width: Math.round(pane.width),
+        left: Math.round(pane.left - inside),
+        // No further than the row's inside: a row narrower at its end
+        // than the pane under it (clear of a system's status items).
+        width: Math.round(
+          Math.min(pane.right, inside + barContainer.clientWidth) - pane.left
+        ),
       }
       setOver((over) =>
         over.left === next.left && over.width === next.width ? over : next

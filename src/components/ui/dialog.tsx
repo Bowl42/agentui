@@ -78,6 +78,16 @@ function DialogContent({
   const keyboardStyle = {
     "--dialog-viewport-top": `${viewport.top}px`,
     "--dialog-keyboard": `${viewport.bottom}px`,
+    // agentui: what a screen-filling one keeps clear at its top: the
+    // status band (the safe area's top), or a host's system row it
+    // shares with the app's titlebar, the whole titlebar (counted only
+    // where the host says there is one, by --agent-app-titlebar-top).
+    ...(size !== "default"
+      ? {
+          "--dialog-safe-top":
+            "max(env(safe-area-inset-top, 0px), calc(var(--agent-app-titlebar, 0px) + min(0px, var(--agent-app-titlebar-top, -100vh))))",
+        }
+      : {}),
   } as React.CSSProperties
   return (
     <DialogPortal>
@@ -100,11 +110,11 @@ function DialogContent({
           // foot; sticky there would hold to the page's scrollport.
           size === "default" && dialogStickyFooter["dialog-footer"],
           size !== "default" &&
-            "max-sm:inset-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-0 max-sm:rounded-none max-sm:pb-safe",
+            "max-sm:inset-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-0 max-sm:rounded-none max-sm:pt-[calc(var(--dialog-safe-top)+--spacing(4))] max-sm:pb-safe",
           size === "wide" &&
             "sm:h-160 sm:max-h-[min(calc(100%-4rem),768px)] sm:max-w-3xl",
           size === "full" &&
-            "sm:inset-8 sm:m-auto sm:h-auto sm:max-h-none sm:w-auto sm:max-w-none sm:translate-0",
+            "sm:inset-8 sm:top-[max(--spacing(8),var(--dialog-safe-top))] sm:m-auto sm:h-auto sm:max-h-none sm:w-auto sm:max-w-none sm:translate-0",
           className
         )}
         style={
@@ -122,7 +132,12 @@ function DialogContent({
               // agentui: 32px, 8px in: on the title's middle line.
               <Button
                 variant="ghost"
-                className="absolute top-2 right-2"
+                className={cn(
+                  "absolute top-2 right-2",
+                  // On a phone's whole screen, under the status band too.
+                  size !== "default" &&
+                    "max-sm:top-[calc(var(--dialog-safe-top)+--spacing(2))]"
+                )}
                 size="icon"
               />
             }

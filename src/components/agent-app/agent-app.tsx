@@ -1513,10 +1513,21 @@ function AgentAppPanels({
     expandedState && open && (place !== "beside" || segments === null)
   // Over the main area beside it, which it then takes the place of.
   const over = expanded && place === "beside"
+  // Expanded over the whole window where a host's shell has a system row
+  // (`--agent-app-titlebar-top` set): its bar in that row, as the
+  // titlebar's, its end clear of the system's status items.
+  const systemRow = useSystemRow(expanded && place !== "beside")
   // Under a titlebar, beside the main area: its bar in the titlebar's
   // row, over it.
+  // Expanded over the window in a host's system row: its bar in the row
+  // (`rowSlot`), a content's own (a `Browser`'s tabs) too.
+  const [rowSlot, setRowSlot] = React.useState<HTMLElement | null>(null)
   const bar =
-    open && place === "beside" && !layout.book ? layout.titlebarPanelSlot : null
+    open && place === "beside" && !layout.book
+      ? layout.titlebarPanelSlot
+      : systemRow
+        ? rowSlot
+        : null
   const state = React.useMemo(
     () => ({
       open,
@@ -1924,9 +1935,13 @@ function AgentAppPanels({
             // On the main area's colour, as the panel beside it: its
             // content made for that, not a popover's lighter one in dark.
             "gap-0 overflow-hidden border-0 bg-background text-foreground data-[side=left]:border-0 data-[side=right]:border-0",
+            // Expanded, its top in a host's system row (its bar in the
+            // row), else clear of the titlebar or the status band.
+            expanded &&
+              (systemRow ? "pt-(--agent-app-titlebar-top)" : "pt-safe-or-0"),
             expanded
               ? // The whole window, clear of its notches and bars.
-                "inset-0 h-auto w-auto max-w-none rounded-none pt-safe-or-0 pr-[env(safe-area-inset-right)] pb-safe pl-[env(safe-area-inset-left)] data-[side=left]:w-auto data-[side=right]:w-auto data-[side=left]:sm:max-w-none data-[side=right]:sm:max-w-none"
+                "inset-0 h-auto w-auto max-w-none rounded-none pr-[env(safe-area-inset-right)] pb-safe pl-[env(safe-area-inset-left)] data-[side=left]:w-auto data-[side=right]:w-auto data-[side=left]:sm:max-w-none data-[side=right]:sm:max-w-none"
               : // A card floating over the page, 8px in from its edges,
                 // as the main area is a card; under a titlebar, 8px
                 // under it, as the folded sidebar's sheet, its buttons
@@ -1937,10 +1952,20 @@ function AgentAppPanels({
             ? { "aria-labelledby": `${id}-side-title` }
             : { "aria-label": title })}
         >
-          {barProp && (
-            <PanelBar id={`${id}-side-title`} title={title}>
-              {actions}
-            </PanelBar>
+          {systemRow ? (
+            <PanelRow onSlot={setRowSlot}>
+              {barProp && (
+                <PanelBar id={`${id}-side-title`} title={title} titlebar>
+                  {actions}
+                </PanelBar>
+              )}
+            </PanelRow>
+          ) : (
+            barProp && (
+              <PanelBar id={`${id}-side-title`} title={title}>
+                {actions}
+              </PanelBar>
+            )
           )}
           {description && (
             <SheetDescription className="sr-only">
@@ -1971,7 +1996,9 @@ function AgentAppPanels({
           className={cn(
             "bg-background text-foreground",
             expanded &&
-              "pt-safe-or-0 data-[swipe-direction=down]:rounded-t-none data-[swipe-direction=down]:border-t-0"
+              "data-[swipe-direction=down]:rounded-t-none data-[swipe-direction=down]:border-t-0",
+            expanded &&
+              (systemRow ? "pt-(--agent-app-titlebar-top)" : "pt-safe-or-0")
           )}
           style={
             {
@@ -1987,10 +2014,20 @@ function AgentAppPanels({
             : { "aria-label": title })}
         >
           <div className="flex min-h-0 flex-1 flex-col">
-            {barProp && (
-              <PanelBar id={`${id}-sheet-title`} title={title} phone>
-                {actions}
-              </PanelBar>
+            {systemRow ? (
+              <PanelRow onSlot={setRowSlot}>
+                {barProp && (
+                  <PanelBar id={`${id}-sheet-title`} title={title} titlebar>
+                    {actions}
+                  </PanelBar>
+                )}
+              </PanelRow>
+            ) : (
+              barProp && (
+                <PanelBar id={`${id}-sheet-title`} title={title} phone>
+                  {actions}
+                </PanelBar>
+              )
             )}
             {description && (
               <DrawerDescription
@@ -2158,6 +2195,7 @@ function PanelBar({
 }) {
   return (
     <div
+      data-slot="agent-app-panel-bar"
       className={cn(
         "flex shrink-0 items-center gap-1 ps-4 pe-2",
         // In the titlebar, its end the header's: 12px in.
@@ -2175,6 +2213,50 @@ function PanelBar({
       <AgentAppPanelClose />
     </div>
   )
+}
+
+/**
+ * Expanded over the window in a host's system row: the row's place for
+ * the panel's bar, as the titlebar's over a panel beside (a content's
+ * own bar portals into it, `useAgentAppPanelBar`): as tall as what of
+ * the row is under its top offset, its end clear of the system's status
+ * items (`--agent-app-titlebar-end`).
+ */
+function PanelRow({
+  onSlot,
+  children,
+}: {
+  onSlot: (element: HTMLDivElement | null) => void
+  children?: React.ReactNode
+}) {
+  return (
+    <div
+      data-slot="agent-app-panel-row"
+      className="flex h-[calc(var(--agent-app-titlebar,--spacing(12))-var(--agent-app-titlebar-top,0px))] shrink-0 pe-(--agent-app-titlebar-end,0px)"
+    >
+      <div ref={onSlot} className="relative flex min-w-0 flex-1">
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Whether the host's shell has a system row the app's titlebar shares
+ * with the system's status items (`--agent-app-titlebar-top` set on the
+ * root), read as `when` turns true.
+ */
+function useSystemRow(when: boolean) {
+  const [systemRow, setSystemRow] = React.useState(false)
+  React.useLayoutEffect(() => {
+    if (!when) return
+    const set =
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--agent-app-titlebar-top")
+        .trim() !== ""
+    queueMicrotask(() => setSystemRow(set))
+  }, [when])
+  return when && systemRow
 }
 
 /**
