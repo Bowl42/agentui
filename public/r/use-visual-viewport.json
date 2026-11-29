@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "use-visual-viewport",
+  "title": "Use Visual Viewport",
+  "description": "What of the window is in sight with an on-screen keyboard up, as `position: fixed` sees it: the visual viewport's top inset, its bottom inset (the keyboard) and the window's height; insets 0 zoomed in. `useKeyboardInset` for the bottom alone. Read with useSyncExternalStore.",
+  "files": [
+    {
+      "path": "src/hooks/use-visual-viewport.ts",
+      "content": "import * as React from \"react\"\n\n// agentui: what of the window is in sight with an on-screen keyboard up,\n// as the layout viewport (where `position: fixed` places things) sees\n// it: `top`, the visual viewport's top edge below the window's (iOS pans\n// it to a field); `bottom`, its bottom edge above the window's (the\n// keyboard: iOS, and Android unless the page resizes for it); `height`,\n// the window's. Insets 0 zoomed in, where the visual viewport is smaller\n// for that.\n\nexport type VisualViewport = {\n  top: number\n  bottom: number\n  height: number\n}\n\nconst none: VisualViewport = { top: 0, bottom: 0, height: 0 }\nlet last = none\n\nfunction subscribe(onChange: () => void) {\n  const viewport = window.visualViewport\n  viewport?.addEventListener(\"resize\", onChange)\n  viewport?.addEventListener(\"scroll\", onChange)\n  window.addEventListener(\"resize\", onChange)\n  return () => {\n    viewport?.removeEventListener(\"resize\", onChange)\n    viewport?.removeEventListener(\"scroll\", onChange)\n    window.removeEventListener(\"resize\", onChange)\n  }\n}\n\nfunction read(): VisualViewport {\n  const viewport = window.visualViewport\n  const height = window.innerHeight\n  const zoomed = !viewport || viewport.scale > 1\n  const top = zoomed ? 0 : Math.max(0, Math.round(viewport.offsetTop))\n  const bottom = zoomed\n    ? 0\n    : Math.max(\n        0,\n        Math.round(height - viewport.height - viewport.offsetTop)\n      )\n  // The same object while nothing changed, for useSyncExternalStore.\n  if (top !== last.top || bottom !== last.bottom || height !== last.height)\n    last = { top, bottom, height }\n  return last\n}\n\nexport function useVisualViewport() {\n  return React.useSyncExternalStore(subscribe, read, () => none)\n}\n\n/** How much of the window's foot an on-screen keyboard covers, in px. */\nexport function useKeyboardInset() {\n  return useVisualViewport().bottom\n}\n",
+      "type": "registry:hook"
+    }
+  ],
+  "type": "registry:hook"
+}
