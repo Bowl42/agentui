@@ -1451,6 +1451,11 @@ export const HoldToTalk: Story = {
     await expect(
       actionOf()!.getBoundingClientRect().bottom
     ).toBeLessThanOrEqual(cancel.top)
+    // What letting go does, on a surface of its own as the pills are,
+    // legible over the dimmed text.
+    await expect(
+      getComputedStyle(actionOf()!.firstElementChild!).backgroundColor
+    ).toBe(getComputedStyle(targetOf("cancel")).backgroundColor)
     await waitFor(() =>
       expect(talkWordsOf()).toHaveTextContent(/^Rename the upload helper/)
     )

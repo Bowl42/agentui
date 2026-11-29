@@ -464,6 +464,18 @@ export const Phone: Story = {
     await expect(
       within(dialog).queryByRole("navigation", { name: "Images" })
     ).toBeNull()
+    // The dock's foot: 12px, or the home indicator's room where more.
+    const dock = dialog.querySelector<HTMLElement>(
+      "[data-slot=viewer-overlay-dock]"
+    )!
+    await expect(dock.className).toContain("pb-safe-or-3")
+    await expect(getComputedStyle(dock).paddingBottom).toBe("12px")
+    await expect(
+      Math.round(
+        dialog.getBoundingClientRect().bottom -
+          dock.getBoundingClientRect().bottom
+      )
+    ).toBe(0)
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Next image" })
     )

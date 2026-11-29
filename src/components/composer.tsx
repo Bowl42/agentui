@@ -8276,6 +8276,14 @@ function TalkOverlay({
       label: labels.edit,
     },
   ] as const
+  const action =
+    over === "cancel"
+      ? labels.release
+      : over === "edit"
+        ? labels.releaseToEdit
+        : voice
+          ? labels.releaseToSend
+          : ""
   return createPortal(
     <div
       data-slot="composer-talk-overlay"
@@ -8295,17 +8303,15 @@ function TalkOverlay({
         <p
           data-slot="composer-talk-action"
           aria-live="polite"
-          // On the dim: the text's colour in the light theme (muted grey
-          // is too faint on it), muted in the dark.
-          className="min-h-5 text-center text-sm leading-5 text-foreground dark:text-muted-foreground"
+          className="flex min-h-7 justify-center"
         >
-          {over === "cancel"
-            ? labels.release
-            : over === "edit"
-              ? labels.releaseToEdit
-              : voice
-                ? labels.releaseToSend
-                : ""}
+          {action ? (
+            // On a surface of its own, as the pills are: over a dimmed
+            // page of text, bare words would run into it.
+            <span className="rounded-full bg-muted px-3 py-1 text-center text-sm leading-5 text-foreground">
+              {action}
+            </span>
+          ) : null}
         </p>
         <div className="flex justify-center gap-4">
           {targets.map((each) => (

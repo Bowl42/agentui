@@ -162,13 +162,15 @@ const dialogPhoneSheet =
 /**
  * agentui: its footer, the content's last, kept at the foot as the rest
  * scrolls under it (out to its edges, on its colour); on a phone's
- * sheet, clear of the home indicator.
+ * sheet, clear of the home indicator. Stuck 1rem past the bottom: a
+ * sticky box keeps inside the scroller's padding, so at 0 it would sit
+ * 1rem up, twice the room under its buttons as over the title.
  */
 const dialogStickyFooter = {
   "dialog-footer":
-    "*:data-[slot=dialog-footer]:sticky *:data-[slot=dialog-footer]:bottom-0 *:data-[slot=dialog-footer]:-mx-4 *:data-[slot=dialog-footer]:-mb-4 *:data-[slot=dialog-footer]:bg-popover *:data-[slot=dialog-footer]:px-4 *:data-[slot=dialog-footer]:pb-4 max-sm:has-[>[data-slot=dialog-footer]]:pb-0 max-sm:*:data-[slot=dialog-footer]:mb-0 max-sm:*:data-[slot=dialog-footer]:pb-safe-or-4",
+    "*:data-[slot=dialog-footer]:sticky *:data-[slot=dialog-footer]:-bottom-4 *:data-[slot=dialog-footer]:-mx-4 *:data-[slot=dialog-footer]:-mb-4 *:data-[slot=dialog-footer]:bg-popover *:data-[slot=dialog-footer]:px-4 *:data-[slot=dialog-footer]:pb-4 max-sm:has-[>[data-slot=dialog-footer]]:pb-0 max-sm:*:data-[slot=dialog-footer]:bottom-0 max-sm:*:data-[slot=dialog-footer]:mb-0 max-sm:*:data-[slot=dialog-footer]:pb-safe-or-4",
   "alert-dialog-footer":
-    "*:data-[slot=alert-dialog-footer]:sticky *:data-[slot=alert-dialog-footer]:bottom-0 *:data-[slot=alert-dialog-footer]:-mx-4 *:data-[slot=alert-dialog-footer]:-mb-4 *:data-[slot=alert-dialog-footer]:bg-popover *:data-[slot=alert-dialog-footer]:px-4 *:data-[slot=alert-dialog-footer]:pb-4 max-sm:has-[>[data-slot=alert-dialog-footer]]:pb-0 max-sm:*:data-[slot=alert-dialog-footer]:mb-0 max-sm:*:data-[slot=alert-dialog-footer]:pb-safe-or-4",
+    "*:data-[slot=alert-dialog-footer]:sticky *:data-[slot=alert-dialog-footer]:-bottom-4 *:data-[slot=alert-dialog-footer]:-mx-4 *:data-[slot=alert-dialog-footer]:-mb-4 *:data-[slot=alert-dialog-footer]:bg-popover *:data-[slot=alert-dialog-footer]:px-4 *:data-[slot=alert-dialog-footer]:pb-4 max-sm:has-[>[data-slot=alert-dialog-footer]]:pb-0 max-sm:*:data-[slot=alert-dialog-footer]:bottom-0 max-sm:*:data-[slot=alert-dialog-footer]:mb-0 max-sm:*:data-[slot=alert-dialog-footer]:pb-safe-or-4",
 }
 
 /**
