@@ -141,6 +141,7 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 import { Kbd } from "@/components/ui/kbd"
+import { useCoverPageContainer, useCoverPlace } from "@/components/cover-page"
 import { keyboardUp } from "@/hooks/use-visual-viewport"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -855,9 +856,9 @@ type VoiceState = {
   /** Held on talk mode's bar: shown over the conversation. */
   talk: boolean
   /** Talk mode: the target under the finger, where letting go goes. */
-  target: "cancel" | "text" | null
+  target: "cancel" | "edit" | null
   /** Talk mode: sent, or put in the text, once its words are made out. */
-  finishing: "send" | "text" | null
+  finishing: "send" | "edit" | null
 }
 
 /**
@@ -936,10 +937,10 @@ type ComposerVoiceLabels = {
   starting: string
   /** A long press held (`holdToTalk`): "Release to send". */
   releaseToSend: string
-  /** The target that puts the words in the text: "To text". */
-  toText: string
-  /** On it: "Release to convert". */
-  releaseToText: string
+  /** The target that puts the words in the text to edit: "Edit". */
+  edit: string
+  /** On it: "Release to edit". */
+  releaseToEdit: string
 }
 
 /** An audio input the mic can record from, as the app lists them. */
@@ -6606,8 +6607,8 @@ const defaultVoiceLabels: ComposerVoiceLabels = {
   ready: "Microphone ready",
   starting: "Starting the microphone",
   releaseToSend: "Release to send",
-  toText: "To text",
-  releaseToText: "Release to convert",
+  edit: "Edit",
+  releaseToEdit: "Release to edit",
 }
 
 /** Held this long or more, the mic records until let go; less, a tap. */
@@ -6929,7 +6930,7 @@ function ComposerVoice({
       const current = sessionRef.current
       if (!current || current.transcribing) return
       const talk = current.talk
-        ? how === "send" || how === "text"
+        ? how === "send" || how === "edit"
           ? how
           : (current.finishing ?? "send")
         : null
@@ -7179,39 +7180,69 @@ function ComposerVoice({
 
   // A long press on the composer, on a touch screen (`holdToTalk`).
   const cancelTarget = React.useRef<HTMLDivElement>(null)
-  const textTarget = React.useRef<HTMLDivElement>(null)
-  // The press held: its pointer, until let go.
+  const editTarget = React.useRef<HTMLDivElement>(null)
+  // The press held: its pointer, until let go; the target under it.
   const talkPress = React.useRef<{
     aborted: boolean
     talk: true
+    target: "cancel" | "edit" | null
     end: () => void
   } | null>(null)
-  // Held, the microphone still opening: shown over the conversation too.
-  const [pressing, setPressing] = React.useState(false)
+  // Held, the microphone still opening (or the last take's words still
+  // being made out): shown over the conversation too, Cancel lit under
+  // the finger.
+  const [pressing, setPressing] = React.useState<{
+    target: "cancel" | "edit" | null
+  } | null>(null)
+  // A press held as the last take's words are still made out: it
+  // starts once they are.
+  const waiting = React.useRef<(() => void) | null>(null)
 
   /**
    * A take held by `pointer` from `x`: let go, sent, or as the target
    * under it says. `focused`: the editor had the focus, given back after.
    */
   const holdTalk = (pointer: number, x: number, focused: boolean) => {
-    if (disabled || sessionRef.current || starting || hold.current) return
+    const busy = sessionRef.current
+    if (
+      disabled ||
+      (busy && !busy.transcribing) ||
+      starting ||
+      hold.current ||
+      talkPress.current
+    )
+      return
     const root = editor.getRootElement()
-    const press = { aborted: false, talk: true as const, end: () => {} }
+    const press = {
+      aborted: false,
+      talk: true as const,
+      target: null as "cancel" | "edit" | null,
+      end: () => {},
+    }
     talkPress.current = press
-    setPressing(true)
+    setPressing({ target: null })
     hold.current = {
       at: performance.now(),
       x,
       rtl: getComputedStyle(root ?? document.body).direction === "rtl",
     }
     navigator.vibrate?.(10)
-    start(true, press)
-    // Which target a point is over, a finger's breadth around it.
+    if (busy) {
+      // The last take's end clears the hold: this one's, kept for it.
+      const held = hold.current
+      waiting.current = () => {
+        hold.current = held
+        start(true, press)
+      }
+    } else start(true, press)
+    // Which target a point is over, a finger's breadth around it; Edit
+    // only once there are words to edit (the take live).
     const over = (px: number, py: number) => {
       for (const [target, element] of [
         ["cancel", cancelTarget.current],
-        ["text", textTarget.current],
+        ["edit", editTarget.current],
       ] as const) {
+        if (target === "edit" && !sessionRef.current?.talk) continue
         const box = element?.getBoundingClientRect()
         if (
           box &&
@@ -7225,30 +7256,39 @@ function ComposerVoice({
       return null
     }
     const move = (event: PointerEvent) => {
-      if (event.pointerId !== pointer) return
-      const current = sessionRef.current
-      if (!current?.talk || !current.held) return
+      if (event.pointerId !== pointer || talkPress.current !== press) return
       const target = over(event.clientX, event.clientY)
-      if (target === current.target) return
+      if (target === press.target) return
+      press.target = target
       if (target) navigator.vibrate?.(10)
-      update({ target })
+      const current = sessionRef.current
+      if (current?.talk && current.held) update({ target })
+      else setPressing({ target })
     }
     // Let go: on a target, as it says; elsewhere, sent. Before the
     // microphone opened, nothing (it is stopped as it does).
-    const letGo = (how?: "cancel" | "text") => {
+    const letGo = (how?: "cancel" | "edit") => {
       if (talkPress.current !== press) return
       press.end()
       hold.current = null
       const current = sessionRef.current
-      if (!current) {
+      if (waiting.current || !current?.talk) {
         press.aborted = true
+        // Never started: nothing to stop.
+        waiting.current = null
         return
       }
       const where = how ?? current.target
-      // The editor had the focus: it has it again, its keyboard up.
-      if (focused) composer.focusAfterTalk()
+      // The editor had the focus, or the words go in to be edited: it
+      // has it again, its keyboard up. Focused now, in the release (a
+      // touch screen raises its keyboard only for a focus in a gesture);
+      // the caret goes after the words once they are in.
+      if (focused || where === "edit") {
+        composer.focusAfterTalk()
+        root?.focus({ preventScroll: true })
+      }
       if (where === "cancel") actions.cancel()
-      else actions.finish(where === "text" ? "text" : "send")
+      else actions.finish(where === "edit" ? "edit" : "send")
     }
     const up = (event: PointerEvent) => {
       if (event.pointerId === pointer) letGo()
@@ -7261,7 +7301,7 @@ function ComposerVoice({
     // The page hidden or the window left: the words kept, in the text.
     const away = () => {
       if (document.visibilityState === "hidden" || !document.hasFocus())
-        letGo("text")
+        letGo("edit")
     }
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return
@@ -7270,7 +7310,7 @@ function ComposerVoice({
     }
     press.end = () => {
       talkPress.current = null
-      setPressing(false)
+      setPressing(null)
       window.removeEventListener("pointermove", move)
       window.removeEventListener("pointerup", up)
       window.removeEventListener("pointercancel", cancelled)
@@ -7294,17 +7334,28 @@ function ComposerVoice({
   // A press under way given up as the component goes.
   React.useEffect(
     () => () => {
+      waiting.current = null
       talkPress.current?.end()
     },
     []
   )
   // Its take finished or gone while still held (at `maxDuration`): the
-  // press over, its finger's lifting nothing more.
+  // press over, its finger's lifting nothing more. The last take's words
+  // made out, a press waiting for them starts.
   const sawTalk = React.useRef(false)
   React.useEffect(() => {
-    if (session?.talk) {
+    if (session?.talk && waiting.current && session.failed) {
+      // The last take's words not made out: its Retry is in the box.
+      waiting.current = null
+      talkPress.current?.end()
+    } else if (session?.talk) {
       sawTalk.current = true
-      if (!session.held) talkPress.current?.end()
+      if (!session.held && !waiting.current) talkPress.current?.end()
+    } else if (!session && waiting.current) {
+      sawTalk.current = false
+      const go = waiting.current
+      waiting.current = null
+      go()
     } else if (!session && sawTalk.current) {
       sawTalk.current = false
       talkPress.current?.end()
@@ -7318,222 +7369,238 @@ function ComposerVoice({
   // Controls keep theirs. A tap types, as ever.
   const coarse = useCoarsePointer()
   React.useEffect(() => {
-    const root = editor.getRootElement()
-    const box = root?.closest<HTMLElement>("[data-slot=composer]")
-    if (!holdToTalk || !root || !box) return
-    const controls =
-      "button, a, input, textarea, select, label, [role=button], [role=link], [role=option], [data-slot=composer-chip]"
-    // Typing: the editor focused, its keyboard up. Focused without one
-    // (a host that hides it, a hardware keyboard), its text is the
-    // press's too.
-    const typing = () => root.contains(document.activeElement) && keyboardUp()
-    const ours = (target: Element) => {
-      if (root.contains(target)) return !typing()
-      return box.contains(target) && !target.closest(controls)
-    }
-    // Its text, selection and callout off while it is held, then as
-    // they were (Lexical has the editor's user-select inline).
-    const noText = [
-      "-webkit-user-select",
-      "user-select",
-      "-webkit-touch-callout",
-    ]
-    const withoutText = (element: HTMLElement) => {
-      const was = noText.map((name) => element.style.getPropertyValue(name))
-      for (const name of noText) element.style.setProperty(name, "none")
-      return () =>
-        noText.forEach((name, index) =>
-          was[index]
-            ? element.style.setProperty(name, was[index]!)
-            : element.style.removeProperty(name)
-        )
-    }
-    let press: {
-      id: number
-      x: number
-      y: number
-      started: boolean
-      /** Typing as it was pressed: the focus given back after. */
-      focused: boolean
-      timer: ReturnType<typeof setTimeout>
-      restore: (() => void) | null
-    } | null = null
-    // With the keyboard down, on a touch screen, no selection, callout or
-    // loupe from a press at all, before one is known to be held: the
-    // platform settles a touch's gestures as it starts. A tap then
-    // focuses the editor itself, its caret where the finger was.
-    let restoreIdle: (() => void) | null = null
-    const idle = () => {
-      if (coarse && !typing()) {
-        if (restoreIdle) return
-        const restoreRoot = withoutText(root)
-        const restoreBox = withoutText(box)
-        restoreIdle = () => {
-          restoreRoot()
-          restoreBox()
+    if (!holdToTalk) return
+    // The long press's listeners on `root`'s composer; what removes them.
+    const attachHold = (root: HTMLElement) => {
+      const box = root.closest<HTMLElement>("[data-slot=composer]")
+      if (!box) return undefined
+      const controls =
+        "button, a, input, textarea, select, label, [role=button], [role=link], [role=option], [data-slot=composer-chip]"
+      // Typing: the editor focused, its keyboard up. Focused without one
+      // (a host that hides it, a hardware keyboard), its text is the
+      // press's too.
+      const typing = () => root.contains(document.activeElement) && keyboardUp()
+      const ours = (target: Element) => {
+        if (root.contains(target)) return !typing()
+        return box.contains(target) && !target.closest(controls)
+      }
+      // Its text, selection and callout off while it is held, then as
+      // they were (Lexical has the editor's user-select inline).
+      const noText = [
+        "-webkit-user-select",
+        "user-select",
+        "-webkit-touch-callout",
+      ]
+      const withoutText = (element: HTMLElement) => {
+        const was = noText.map((name) => element.style.getPropertyValue(name))
+        for (const name of noText) element.style.setProperty(name, "none")
+        return () =>
+          noText.forEach((name, index) =>
+            was[index]
+              ? element.style.setProperty(name, was[index]!)
+              : element.style.removeProperty(name)
+          )
+      }
+      let press: {
+        id: number
+        x: number
+        y: number
+        started: boolean
+        /** Typing as it was pressed: the focus given back after. */
+        focused: boolean
+        timer: ReturnType<typeof setTimeout>
+        restore: (() => void) | null
+      } | null = null
+      // With the keyboard down, on a touch screen, no selection, callout or
+      // loupe from a press at all, before one is known to be held: the
+      // platform settles a touch's gestures as it starts. A tap then
+      // focuses the editor itself, its caret where the finger was.
+      let restoreIdle: (() => void) | null = null
+      const idle = () => {
+        if (coarse && !typing()) {
+          if (restoreIdle) return
+          const restoreRoot = withoutText(root)
+          const restoreBox = withoutText(box)
+          restoreIdle = () => {
+            restoreRoot()
+            restoreBox()
+          }
+        } else if (restoreIdle && !press?.started) {
+          restoreIdle()
+          restoreIdle = null
         }
-      } else if (restoreIdle && !press?.started) {
+      }
+      // Once the focus has moved: during focusout it is on no element yet.
+      const focusMoved = () => queueMicrotask(idle)
+      // A press that was a take, let go: the touch's end, the click and the
+      // focus its release brings (WebKit focuses the editor under the
+      // finger) are none, until the next touch or a second on. Its focus,
+      // where it was not given back (`focused`), taken away again.
+      let swallowing: (() => void) | null = null
+      const swallow = (focused: boolean) => {
+        swallowing?.()
+        const stop = (event: Event) => {
+          if (event.cancelable) event.preventDefault()
+          event.stopPropagation()
+        }
+        const unfocus = () => {
+          if (root.contains(document.activeElement)) root.blur()
+        }
+        const done = () => {
+          if (swallowing !== done) return
+          swallowing = null
+          clearTimeout(timer)
+          window.removeEventListener("touchend", stop, true)
+          window.removeEventListener("mousedown", stop, true)
+          window.removeEventListener("mouseup", stop, true)
+          window.removeEventListener("click", stop, true)
+          window.removeEventListener("pointerdown", done, true)
+          root.removeEventListener("focusin", unfocus)
+        }
+        const timer = setTimeout(done, 1000)
+        swallowing = done
+        window.addEventListener("touchend", stop, {
+          capture: true,
+          passive: false,
+        })
+        window.addEventListener("mousedown", stop, true)
+        window.addEventListener("mouseup", stop, true)
+        window.addEventListener("click", stop, true)
+        window.addEventListener("pointerdown", done, true)
+        if (!focused) root.addEventListener("focusin", unfocus)
+      }
+      const end = () => {
+        if (!press) return
+        clearTimeout(press.timer)
+        const done = press
+        press = null
+        window.removeEventListener("pointermove", move)
+        window.removeEventListener("pointerup", up)
+        window.removeEventListener("pointercancel", up)
+        // Its focus given back: it was typing, or its words go in to edit.
+        if (done.started)
+          swallow(done.focused || sessionRef.current?.target === "edit")
+        // After the touch's own end, which it keeps from a tap's click.
+        setTimeout(() => {
+          done.restore?.()
+          window.removeEventListener("touchmove", still)
+          window.removeEventListener("touchend", still)
+          idle()
+        })
+      }
+      // Held, the finger's moves and its lifting are the take's: no
+      // scroll (which would take the touch), no click or focus after.
+      const still = (event: TouchEvent) => {
+        if (event.cancelable) event.preventDefault()
+      }
+      const move = (event: PointerEvent) => {
+        if (!press || press.started || event.pointerId !== press.id) return
+        // Moved before it was held: a scroll or a drag, not a press.
+        if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10)
+          end()
+      }
+      const up = (event: PointerEvent) => {
+        if (!press || event.pointerId !== press.id) return
+        const tap = !press.started && event.type === "pointerup"
+        end()
+        if (
+          !tap ||
+          !restoreIdle ||
+          !(event.target instanceof Node) ||
+          !root.contains(event.target)
+        )
+          return
         restoreIdle()
         restoreIdle = null
+        root.focus({ preventScroll: true })
+        const range = rangeAt(event.clientX, event.clientY)
+        const selection = getSelection()
+        if (range && selection) {
+          selection.removeAllRanges()
+          selection.addRange(range)
+        }
       }
-    }
-    // Once the focus has moved: during focusout it is on no element yet.
-    const focusMoved = () => queueMicrotask(idle)
-    // A press that was a take, let go: the touch's end, the click and the
-    // focus its release brings (WebKit focuses the editor under the
-    // finger) are none, until the next touch or a second on. Its focus,
-    // where it was not given back (`focused`), taken away again.
-    let swallowing: (() => void) | null = null
-    const swallow = (focused: boolean) => {
-      swallowing?.()
-      const stop = (event: Event) => {
-        if (event.cancelable) event.preventDefault()
-        event.stopPropagation()
-      }
-      const unfocus = () => {
-        if (root.contains(document.activeElement)) root.blur()
-      }
-      const done = () => {
-        if (swallowing !== done) return
-        swallowing = null
-        clearTimeout(timer)
-        window.removeEventListener("touchend", stop, true)
-        window.removeEventListener("mousedown", stop, true)
-        window.removeEventListener("mouseup", stop, true)
-        window.removeEventListener("click", stop, true)
-        window.removeEventListener("pointerdown", done, true)
-        root.removeEventListener("focusin", unfocus)
-      }
-      const timer = setTimeout(done, 1000)
-      swallowing = done
-      window.addEventListener("touchend", stop, {
-        capture: true,
-        passive: false,
-      })
-      window.addEventListener("mousedown", stop, true)
-      window.addEventListener("mouseup", stop, true)
-      window.addEventListener("click", stop, true)
-      window.addEventListener("pointerdown", done, true)
-      if (!focused) root.addEventListener("focusin", unfocus)
-    }
-    const end = () => {
-      if (!press) return
-      clearTimeout(press.timer)
-      const done = press
-      press = null
-      window.removeEventListener("pointermove", move)
-      window.removeEventListener("pointerup", up)
-      window.removeEventListener("pointercancel", up)
-      if (done.started) swallow(done.focused)
-      // After the touch's own end, which it keeps from a tap's click.
-      setTimeout(() => {
-        done.restore?.()
-        window.removeEventListener("touchmove", still)
-        window.removeEventListener("touchend", still)
-        idle()
-      })
-    }
-    // Held, the finger's moves and its lifting are the take's: no
-    // scroll (which would take the touch), no click or focus after.
-    const still = (event: TouchEvent) => {
-      if (event.cancelable) event.preventDefault()
-    }
-    const move = (event: PointerEvent) => {
-      if (!press || press.started || event.pointerId !== press.id) return
-      // Moved before it was held: a scroll or a drag, not a press.
-      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10)
-        end()
-    }
-    const up = (event: PointerEvent) => {
-      if (!press || event.pointerId !== press.id) return
-      const tap = !press.started && event.type === "pointerup"
-      end()
-      if (
-        !tap ||
-        !restoreIdle ||
-        !(event.target instanceof Node) ||
-        !root.contains(event.target)
-      )
-        return
-      restoreIdle()
-      restoreIdle = null
-      root.focus({ preventScroll: true })
-      const range = rangeAt(event.clientX, event.clientY)
-      const selection = getSelection()
-      if (range && selection) {
-        selection.removeAllRanges()
-        selection.addRange(range)
-      }
-    }
-    const down = (event: PointerEvent) => {
-      if (
-        event.pointerType !== "touch" ||
-        !event.isPrimary ||
-        event.button !== 0 ||
-        press ||
-        hold.current ||
-        sessionRef.current ||
-        keyRef.current.disabled ||
-        keyRef.current.starting ||
-        !(event.target instanceof Element) ||
-        !ours(event.target)
-      )
-        return
-      const focused = typing()
-      const current = {
-        id: event.pointerId,
-        x: event.clientX,
-        y: event.clientY,
-        started: false,
-        focused,
-        restore: null as (() => void) | null,
-        timer: setTimeout(() => {
-          if (press !== current) return
-          current.started = true
-          // Without text already, with the keyboard down.
-          if (!restoreIdle) {
-            const restoreRoot = withoutText(root)
-            const restoreBox = withoutText(box)
-            current.restore = () => {
-              restoreRoot()
-              restoreBox()
+      const down = (event: PointerEvent) => {
+        if (
+          event.pointerType !== "touch" ||
+          !event.isPrimary ||
+          event.button !== 0 ||
+          press ||
+          hold.current ||
+          // The last take's words being made out: this one waits.
+          (sessionRef.current && !sessionRef.current.transcribing) ||
+          keyRef.current.disabled ||
+          keyRef.current.starting ||
+          !(event.target instanceof Element) ||
+          !ours(event.target)
+        )
+          return
+        const focused = typing()
+        const current = {
+          id: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          started: false,
+          focused,
+          restore: null as (() => void) | null,
+          timer: setTimeout(() => {
+            if (press !== current) return
+            current.started = true
+            // Without text already, with the keyboard down.
+            if (!restoreIdle) {
+              const restoreRoot = withoutText(root)
+              const restoreBox = withoutText(box)
+              current.restore = () => {
+                restoreRoot()
+                restoreBox()
+              }
             }
-          }
-          window.addEventListener("touchmove", still, { passive: false })
-          window.addEventListener("touchend", still, { passive: false })
-          holdTalkRef.current(current.id, current.x, focused)
-        }, holdToTalkDelay),
+            window.addEventListener("touchmove", still, { passive: false })
+            window.addEventListener("touchend", still, { passive: false })
+            holdTalkRef.current(current.id, current.x, focused)
+          }, holdToTalkDelay),
+        }
+        press = current
+        window.addEventListener("pointermove", move)
+        window.addEventListener("pointerup", up)
+        window.addEventListener("pointercancel", up)
       }
-      press = current
-      window.addEventListener("pointermove", move)
-      window.addEventListener("pointerup", up)
-      window.addEventListener("pointercancel", up)
+      // The platform's menu or selection for a press that is the take's.
+      const menu = (event: Event) => {
+        if (press?.started) event.preventDefault()
+      }
+      box.addEventListener("pointerdown", down)
+      box.addEventListener("contextmenu", menu)
+      document.addEventListener("selectstart", menu)
+      root.addEventListener("focusin", focusMoved)
+      root.addEventListener("focusout", focusMoved)
+      // The keyboard up or down: typing or not.
+      window.visualViewport?.addEventListener("resize", idle)
+      window.addEventListener("resize", idle)
+      idle()
+      return () => {
+        end()
+        swallowing?.()
+        window.visualViewport?.removeEventListener("resize", idle)
+        window.removeEventListener("resize", idle)
+        restoreIdle?.()
+        restoreIdle = null
+        box.removeEventListener("pointerdown", down)
+        box.removeEventListener("contextmenu", menu)
+        document.removeEventListener("selectstart", menu)
+        root.removeEventListener("focusin", focusMoved)
+        root.removeEventListener("focusout", focusMoved)
+      }
     }
-    // The platform's menu or selection for a press that is the take's.
-    const menu = (event: Event) => {
-      if (press?.started) event.preventDefault()
-    }
-    box.addEventListener("pointerdown", down)
-    box.addEventListener("contextmenu", menu)
-    document.addEventListener("selectstart", menu)
-    root.addEventListener("focusin", focusMoved)
-    root.addEventListener("focusout", focusMoved)
-    // The keyboard up or down: typing or not.
-    window.visualViewport?.addEventListener("resize", idle)
-    window.addEventListener("resize", idle)
-    idle()
+    // On the editor's element as it is: Lexical's may change.
+    let detach: (() => void) | undefined
+    const stop = editor.registerRootListener((root) => {
+      detach?.()
+      detach = root ? attachHold(root) : undefined
+    })
     return () => {
-      end()
-      swallowing?.()
-      window.visualViewport?.removeEventListener("resize", idle)
-      window.removeEventListener("resize", idle)
-      restoreIdle?.()
-      restoreIdle = null
-      box.removeEventListener("pointerdown", down)
-      box.removeEventListener("contextmenu", menu)
-      document.removeEventListener("selectstart", menu)
-      root.removeEventListener("focusin", focusMoved)
-      root.removeEventListener("focusout", focusMoved)
+      stop()
+      detach?.()
     }
   }, [holdToTalk, holdToTalkDelay, coarse, editor])
 
@@ -7661,9 +7728,10 @@ function ComposerVoice({
     pressing || talkTake ? (
       <TalkOverlay
         voice={talkTake}
-        starting={all.starting}
+        target={pressing?.target ?? null}
+        labels={all}
         cancelRef={cancelTarget}
-        textRef={textTarget}
+        editRef={editTarget}
       />
     ) : null
   if (!inputs?.length)
@@ -7991,25 +8059,31 @@ function VoiceMeter({
  * words not made out, why.
  */
 /**
- * A talk take held (`holdToTalk`): over the conversation, above the
- * composer, its words as they are made out, its time and waveform (and
- * the last seconds of `maxDuration`), what letting go does, and where
- * the finger can go: Cancel and To text, the one under it lit, saying
- * what letting go there does. Before the microphone has opened, that
- * it is starting. Not a target of the finger's: where it is is read
- * from them.
+ * A talk take held (`holdToTalk`), over the pane the composer is in
+ * (its `CoverPageContainer`'s, else the window), dimmed: a wide arc
+ * rising from its foot over the composer, under the finger, with the
+ * live dot and the time (or, while the microphone opens, that it is
+ * starting); above it, the two targets the finger can slide to, Cancel
+ * and Edit, side by side, the one under it filled; above them what
+ * letting go does; above that the words as they are made out, as the
+ * message they will be, at the end, growing upwards, so the targets
+ * stay where they are. Cancel is there from the start; Edit once the
+ * take is live. Not a target of the finger's: where it is is read from
+ * them.
  */
 function TalkOverlay({
   voice,
-  starting,
+  target,
+  labels,
   cancelRef,
-  textRef,
+  editRef,
 }: {
   voice: VoiceSession | null
-  /** Said while the microphone opens. */
-  starting: string
+  /** Under the finger before the take is live. */
+  target: "cancel" | "edit" | null
+  labels: ComposerVoiceLabels
   cancelRef: React.RefObject<HTMLDivElement | null>
-  textRef: React.RefObject<HTMLDivElement | null>
+  editRef: React.RefObject<HTMLDivElement | null>
 }) {
   const { voiceLevels } = useComposer()
   const [editor] = useLexicalComposerContext()
@@ -8018,22 +8092,17 @@ function TalkOverlay({
     () => isLive(voiceLevels.get()),
     () => isLive(voiceLevels.get())
   )
-  // Over the composer's width, 8px above it, as the window has it.
-  const [place, setPlace] = React.useState<React.CSSProperties>({
-    visibility: "hidden",
-  })
+  const { place } = useCoverPlace(useCoverPageContainer())
+  // The composer's top edge, as the window has it: the arc rises 48px
+  // above it.
+  const [composerTop, setComposerTop] = React.useState<number | null>(null)
   React.useLayoutEffect(() => {
     const measure = () => {
       const box = editor
         .getRootElement()
         ?.closest("[data-slot=composer]")
         ?.getBoundingClientRect()
-      if (!box) return
-      setPlace({
-        left: box.left,
-        width: box.width,
-        bottom: window.innerHeight - box.top + 8,
-      })
+      if (box) setComposerTop(box.top)
     }
     measure()
     window.addEventListener("resize", measure)
@@ -8043,80 +8112,190 @@ function TalkOverlay({
       window.visualViewport?.removeEventListener("resize", measure)
     }
   }, [editor])
-  const targets = voice
-    ? ([
-        {
-          ref: cancelRef,
-          name: "cancel",
-          icon: Cancel01Icon,
-          label: voice.labels.cancel,
-          over: voice.labels.release,
-        },
-        {
-          ref: textRef,
-          name: "text",
-          icon: TextIcon,
-          label: voice.labels.toText,
-          over: voice.labels.releaseToText,
-        },
-      ] as const)
-    : []
-  // What letting go where the finger is does.
-  const action = voice
-    ? voice.target === "cancel"
-      ? voice.labels.release
-      : voice.target === "text"
-        ? voice.labels.releaseToText
-        : voice.labels.releaseToSend
-    : starting
+  const top = typeof place.top === "number" ? place.top : 0
+  const height = typeof place.height === "number" ? place.height : 0
+  // The arc's height in the pane: from 48px above the composer to the
+  // pane's foot.
+  const arc =
+    composerTop === null
+      ? null
+      : Math.max(96, Math.min(height, top + height - composerTop + 48))
+  const over = voice ? voice.target : target
+  const targets = [
+    {
+      ref: cancelRef,
+      name: "cancel",
+      icon: Cancel01Icon,
+      label: labels.cancel,
+    },
+    {
+      ref: editRef,
+      name: "edit",
+      icon: PencilEdit02Icon,
+      label: labels.edit,
+    },
+  ] as const
   return createPortal(
     <div
       data-slot="composer-talk-overlay"
-      style={place}
-      className="pointer-events-none fixed z-50 flex animate-in flex-col gap-2 rounded-composer bg-popover pb-4 text-popover-foreground shadow-float motion-pop fade-in-0 select-none [-webkit-touch-callout:none] slide-in-from-bottom-2 motion-reduce:animate-none"
+      style={{ ...place, visibility: arc === null ? "hidden" : undefined }}
+      className="pointer-events-none fixed z-50 animate-in overflow-hidden motion-pop fade-in-0 select-none [-webkit-touch-callout:none] motion-reduce:animate-none"
     >
-      {voice && live ? <VoiceWave voice={voice} /> : null}
-      <div className="flex min-h-11 items-center px-4 pt-3">
-        {voice ? (
-          <VoiceMeter voice={voice} />
-        ) : (
-          <Spinner aria-hidden="true" className="motion-reduce:animate-none" />
-        )}
-      </div>
-      <p
-        data-slot="composer-talk-action"
-        data-on-target={voice?.target ? "" : undefined}
-        aria-live="polite"
-        // On a target, the target says it: read, not shown twice.
-        className="px-4 text-center text-2sm text-muted-foreground data-on-target:opacity-0"
+      <div
+        data-slot="composer-talk-dim"
+        aria-hidden
+        className="absolute inset-0 bg-black/50 dark:bg-black/60"
+      />
+      <div
+        className="absolute inset-x-0 top-0 flex flex-col justify-end gap-3 px-4"
+        style={{ bottom: (arc ?? 0) + 24 }}
       >
-        {action}
-      </p>
-      <div className="flex items-start justify-between px-4">
-        {targets.map((target) => {
-          const over = voice?.target === target.name
-          return (
+        {voice && live ? <TalkWords voice={voice} /> : null}
+        <p
+          data-slot="composer-talk-action"
+          aria-live="polite"
+          // On the dim: the text's colour in the light theme (muted grey
+          // is too faint on it), muted in the dark.
+          className="min-h-5 text-center text-sm leading-5 text-foreground dark:text-muted-foreground"
+        >
+          {over === "cancel"
+            ? labels.release
+            : over === "edit"
+              ? labels.releaseToEdit
+              : voice
+                ? labels.releaseToSend
+                : ""}
+        </p>
+        <div className="flex justify-center gap-4">
+          {targets.map((each) => (
             <div
-              key={target.name}
-              ref={target.ref}
+              key={each.name}
+              ref={each.ref}
               data-slot="composer-talk-target"
-              data-target={target.name}
-              data-over={over || undefined}
-              className="flex min-w-28 flex-col items-center gap-2 text-2sm whitespace-nowrap text-muted-foreground data-over:text-foreground"
+              data-target={each.name}
+              data-over={over === each.name || undefined}
+              // Edit, before there are words: not yet a target.
+              data-disabled={(each.name === "edit" && !voice) || undefined}
+              className="flex h-12 max-w-40 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-muted px-4 text-base whitespace-nowrap text-foreground transition-colors data-over:bg-foreground data-over:text-background data-disabled:opacity-50 [&>svg]:size-5 [&>svg]:shrink-0"
             >
-              <span
-                aria-hidden
-                className="grid size-14 place-items-center rounded-full bg-muted transition-colors in-data-over:bg-foreground in-data-over:text-background [&>svg]:size-5"
-              >
-                <HugeiconsIcon icon={target.icon} strokeWidth={2} />
-              </span>
-              {over ? target.over : target.label}
+              <HugeiconsIcon icon={each.icon} strokeWidth={2} />
+              <span className="truncate">{each.label}</span>
             </div>
-          )
-        })}
+          ))}
+        </div>
+      </div>
+      <div
+        data-slot="composer-talk-arc"
+        className="absolute inset-x-0 bottom-0 animate-in motion-pop slide-in-from-bottom-4 motion-reduce:animate-none"
+        style={{ height: arc ?? 0 }}
+      >
+        <div
+          aria-hidden
+          // An ellipse half again as wide as the pane: its top, a soft arc.
+          className="absolute top-0 -left-1/4 h-[200%] w-[150%] rounded-[50%] bg-popover shadow-float"
+        />
+        <div className="relative flex justify-center pt-6 text-popover-foreground">
+          {voice ? (
+            live ? (
+              <TalkTime voice={voice} />
+            ) : (
+              <div className="w-56">
+                <VoiceMeter voice={voice} />
+              </div>
+            )
+          ) : (
+            <div
+              role="status"
+              className="flex items-center gap-2 text-sm text-muted-foreground"
+            >
+              <Spinner className="motion-reduce:animate-none" />
+              {labels.starting}
+            </div>
+          )}
+        </div>
       </div>
     </div>,
     document.body
+  )
+}
+
+/** The live dot and the time (and the last seconds' count). */
+function TalkTime({ voice }: { voice: VoiceSession }) {
+  const { voiceLevels } = useComposer()
+  const input = React.useSyncExternalStore(
+    voiceLevels.subscribe,
+    voiceLevels.get,
+    voiceLevels.get
+  )
+  const { time, left } = useVoiceTime(voice, input)
+  return (
+    <div
+      data-slot="composer-voice-meter"
+      role="status"
+      aria-label={`${voice.labels.recording} ${time}`}
+      className="flex items-center gap-2 text-sm"
+    >
+      <span
+        aria-hidden
+        className="size-2 shrink-0 rounded-full bg-foreground motion-safe:animate-pulse"
+      />
+      <span aria-hidden className="text-muted-foreground tabular-nums">
+        {time}
+      </span>
+      {left !== null ? (
+        <span
+          aria-hidden
+          className="text-foreground tabular-nums before:me-2 before:text-subtle-foreground before:content-['·'_/_'']"
+        >
+          {voice.labels.left(left)}
+        </span>
+      ) : null}
+      {left !== null ? (
+        <span aria-live="polite" className="sr-only">
+          {voice.labels.left(countdown)}
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * A take's words as they are made out, as the message they will be: at
+ * the end, the settled ones in the text's colour, the still changing
+ * muted, kept scrolled to their end.
+ */
+function TalkWords({ voice }: { voice: VoiceSession }) {
+  const { voiceLevels } = useComposer()
+  const input = React.useSyncExternalStore(
+    voiceLevels.subscribe,
+    voiceLevels.get,
+    voiceLevels.get
+  )
+  const words = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const element = words.current
+    if (element) element.scrollTop = element.scrollHeight
+  }, [input.transcript, input.interim])
+  const settled = input.transcript?.trim() ?? ""
+  const changing = input.interim?.trim() ?? ""
+  return (
+    <div
+      ref={words}
+      data-slot="composer-voice-transcript"
+      // As a sent message's bubble: at most 80%, at the end, 16/28.
+      className="max-h-[calc(8lh+1rem)] min-h-0 max-w-[80%] shrink self-end overflow-y-auto rounded-xl border border-transparent bg-muted px-3 py-2 text-base leading-7 break-words whitespace-pre-wrap text-foreground max-sm:rounded-2xl"
+    >
+      {settled}
+      {changing ? (
+        <span className="text-muted-foreground">
+          {settled ? " " : ""}
+          {changing}
+        </span>
+      ) : null}
+      {settled || changing ? null : (
+        <span className="text-subtle-foreground">{voice.labels.listening}</span>
+      )}
+    </div>
   )
 }
 

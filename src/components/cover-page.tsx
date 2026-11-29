@@ -89,6 +89,35 @@ function useBox(element: HTMLElement | null) {
 }
 
 /**
+ * Where what covers `container` (a pane; `null`, the window) goes, in
+ * the window's fixed coordinates: its box, cut to what an on-screen
+ * keyboard leaves in sight, with its corners, clear of a notch and the
+ * home indicator where it reaches them; and whether a keyboard is up.
+ */
+function useCoverPlace(container: HTMLElement | null) {
+  const viewport = useVisualViewport()
+  const box = useBox(container)
+  const height =
+    viewport.height || (typeof window === "undefined" ? 0 : window.innerHeight)
+  const top = Math.max(box?.top ?? 0, viewport.top)
+  const bottom = Math.min(
+    box ? box.top + box.height : height,
+    height - viewport.bottom
+  )
+  const place: React.CSSProperties = {
+    top,
+    left: box?.left ?? 0,
+    width: box?.width ?? "100%",
+    height: Math.max(0, bottom - top),
+    // A card's corners, as the pane's.
+    ...(box ? { borderRadius: box.radius } : {}),
+    paddingTop: `max(0px, calc(env(safe-area-inset-top, 0px) - ${top}px))`,
+    paddingBottom: `max(0px, calc(env(safe-area-inset-bottom, 0px) - ${height - bottom}px))`,
+  }
+  return { place, keyboard: viewport.bottom > 0 }
+}
+
+/**
  * A page over its container (a pane, or the window) on a touch-first
  * screen, for what has a search, a text field or a long list: a header
  * that stays (back at the start, the title in the middle, an action at
@@ -123,33 +152,12 @@ function CoverPageContent({
 }) {
   const given = useCoverPageContainer()
   const container = containerProp === undefined ? given : containerProp
-  const viewport = useVisualViewport()
-  const box = useBox(container)
-  // In the window's fixed coordinates: the container's box (or the
-  // window), cut to what the keyboard leaves in sight.
-  const height =
-    viewport.height || (typeof window === "undefined" ? 0 : window.innerHeight)
-  const top = Math.max(box?.top ?? 0, viewport.top)
-  const bottom = Math.min(
-    box ? box.top + box.height : height,
-    height - viewport.bottom
-  )
-  const place: React.CSSProperties = {
-    top,
-    left: box?.left ?? 0,
-    width: box?.width ?? "100%",
-    height: Math.max(0, bottom - top),
-    // A card's corners, as the pane's.
-    ...(box ? { borderRadius: box.radius } : {}),
-    // Clear of a notch and the home indicator where it reaches them.
-    paddingTop: `max(0px, calc(env(safe-area-inset-top, 0px) - ${top}px))`,
-    paddingBottom: `max(0px, calc(env(safe-area-inset-bottom, 0px) - ${height - bottom}px))`,
-  }
+  const { place, keyboard } = useCoverPlace(container)
   return (
     <DialogPrimitive.Portal data-slot="cover-page-portal">
       <DialogPrimitive.Popup
         data-slot="cover-page-content"
-        data-keyboard={viewport.bottom > 0 ? "" : undefined}
+        data-keyboard={keyboard ? "" : undefined}
         className={cn(
           "fixed z-50 flex flex-col overflow-hidden bg-popover text-sm text-popover-foreground motion-pop outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
           className
@@ -328,4 +336,5 @@ export {
   CoverPageTitle,
   CoverPageTrigger,
   useCoverPageContainer,
+  useCoverPlace,
 }
