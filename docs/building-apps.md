@@ -4964,6 +4964,49 @@ last in its place; a skip-everything button becomes its `onDecline`
 (`labels.decline` for its words). Give each item its question as a
 `QuestionnaireTitle` and the card a title for the whole request.
 
+#### Reviewing many items
+
+`AgentRequestReview` lists many items to review at once (tool calls,
+files) in `AgentRequestContent`; the reader's choices stay the app's, in
+`AgentRequestFooter`:
+
+```tsx
+<AgentRequestContent>
+  <AgentRequestReview
+    label="Tool calls"
+    items={[{ id, title: "Edit step 2", meta: [{ label: "Source", value: "github" }, { label: "Location", value: path }, { value: "write" }], disabled }]}
+    selected={ids} // controlled; none, a list to read
+    onSelectedChange={setIds}
+  />
+</AgentRequestContent>
+<AgentRequestFooter>
+  <Button variant="outline">Deny</Button>
+  <Button variant="outline">Allow once</Button>
+  <Button>Allow {ids.length} for this session</Button>
+</AgentRequestFooter>
+```
+
+- It is as high as its items, up to 320px or 40% of what the window
+  shows (an on-screen keyboard's room taken off), then it scrolls, so
+  the footer stays in reach. Up to 32 items or so; it does not cut a
+  longer list, which is the app's to handle.
+- Each item is its `title` over a line for each `meta` fact, its
+  `label` in grey before the value; a path or a placeholder without a
+  break breaks anywhere, never widening the card.
+- With `selected`, each item is a checkbox, named by its title and
+  described by its facts ("Source: github, Location: …"). A row over the
+  list chooses all or none ("Select all": mixed between; `disabled`
+  items, still listed and read, are not counted or changed) and says how
+  many are chosen ("3 of 12 selected", announced as it changes). The
+  list is one stop for Tab: ↑↓, Home and End go through it, Space
+  chooses, ⌘A or Ctrl+A chooses all and then none, only with the focus
+  in the list (elsewhere it is the page's).
+- Once its request is decided (or `readOnly`), opened from its row, the
+  choice as it was: read-only checkboxes, still focused and read, the
+  items not chosen muted; no "Select all", only the count.
+- Without `selected`, a list to read, focusable to scroll when it
+  overflows.
+
 ## Blocks agentui adds
 
 ### `agent-app`
