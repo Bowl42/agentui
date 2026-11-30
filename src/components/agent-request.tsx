@@ -6,9 +6,12 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import {
   ArrowDown01Icon,
   ArrowRight01Icon,
+  MinusSignIcon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons"
 
+import { useOverflow } from "@/hooks/use-overflow"
+import { useVisualViewport } from "@/hooks/use-visual-viewport"
 import {
   Collapsible,
   CollapsibleContent,
@@ -708,8 +711,328 @@ function AgentRequestOption({
   )
 }
 
+/** One item of an `AgentRequestReview`. */
+type AgentRequestReviewItem = {
+  id: string
+  /** What it is: a tool call, a file, a command. */
+  title: React.ReactNode
+  /**
+   * Short facts about it, a line each: with a `label` ("Source"), it in
+   * grey before the value, said "Source: github".
+   */
+  meta?: { label?: string; value: React.ReactNode }[]
+  /**
+   * Not to be chosen (e.g. it goes with the rest whatever is chosen):
+   * still focused and read, its state as `selected` has it; not counted
+   * by "Select all".
+   */
+  disabled?: boolean
+}
+
+type AgentRequestReviewLabels = {
+  /** The box that chooses every item, or none. */
+  selectAll: string
+  /** How many are chosen, over the list: "3 of 12 selected". */
+  count: (selected: number, total: number) => string
+  /** A chosen item's mark, once decided. */
+  selected: string
+  /** An item not chosen, once decided. */
+  notSelected: string
+}
+
+const defaultReviewLabels: AgentRequestReviewLabels = {
+  selectAll: "Select all",
+  count: (selected, total) => `${selected} of ${total} selected`,
+  selected: "Selected",
+  notSelected: "Not selected",
+}
+
+/** A checkbox's look, for a row that is one (and "Select all"). */
+function ReviewMark({ state }: { state: boolean | "mixed" }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-checked={state === true || undefined}
+      data-mixed={state === "mixed" || undefined}
+      className="flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input text-primary-foreground transition-colors data-mixed:border-primary data-mixed:bg-primary dark:bg-input/30 dark:data-mixed:bg-primary data-checked:border-primary data-checked:bg-primary dark:data-checked:bg-primary [&>svg]:size-3.5"
+    >
+      {state === true ? (
+        <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} />
+      ) : state === "mixed" ? (
+        <HugeiconsIcon icon={MinusSignIcon} strokeWidth={2} />
+      ) : null}
+    </span>
+  )
+}
+
+/**
+ * Many items to review at once (tool calls, files), in a request's
+ * `AgentRequestContent`, the reader's choices in its footer (the app's).
+ * As high as its items, up to 320px or 40% of what the window shows
+ * (an on-screen keyboard's room taken off), then it scrolls, so the
+ * footer stays in reach; up to 32 items or so (more are the app's to
+ * handle). Each a title over a line for each of its `meta`; a long path
+ * breaks anywhere rather than widen the card.
+ *
+ * Given `selected`, each item is a checkbox (only `onSelectedChange`
+ * changes it): a row over the list chooses all or none (mixed between,
+ * of those not `disabled`) and says how many are chosen. The list is one
+ * stop for Tab: ↑↓ Home End go through it, Space chooses, ⌘A or Ctrl+A
+ * (with the focus in it only) all, again none. Once the request is
+ * decided (or `readOnly`), the choice as it was, to read: focused and
+ * said as read-only checkboxes, the items not chosen muted.
+ */
+function AgentRequestReview({
+  label,
+  items,
+  selected,
+  onSelectedChange,
+  readOnly: readOnlyProp,
+  labels: labelsProp,
+  className,
+  ...props
+}: Omit<React.ComponentProps<"div">, "children"> & {
+  /** The list's name, for a screen reader: "Tool calls". */
+  label: string
+  items: readonly AgentRequestReviewItem[]
+  /** The ids chosen; none given, a list to read with no checkboxes. */
+  selected?: readonly string[]
+  onSelectedChange?: (selected: string[]) => void
+  /** Only to read; by default once its request is decided. */
+  readOnly?: boolean
+  labels?: Partial<AgentRequestReviewLabels>
+}) {
+  const labels = { ...defaultReviewLabels, ...labelsProp }
+  const decided = React.useContext(RequestContext)?.decided ?? false
+  const readOnly = readOnlyProp ?? decided
+  const choosing = selected !== undefined
+  const chosen = new Set(selected ?? [])
+  const open = items.filter((item) => !item.disabled)
+  const openChosen = open.filter((item) => chosen.has(item.id)).length
+  const all: boolean | "mixed" =
+    open.length > 0 && openChosen === open.length
+      ? true
+      : openChosen > 0
+        ? "mixed"
+        : false
+  const count = items.filter((item) => chosen.has(item.id)).length
+  const set = (next: Set<string>) =>
+    onSelectedChange?.(
+      items.filter((item) => next.has(item.id)).map((item) => item.id)
+    )
+  const toggleAll = () => {
+    if (readOnly) return
+    const next = new Set(chosen)
+    for (const item of open)
+      if (all === true) next.delete(item.id)
+      else next.add(item.id)
+    set(next)
+  }
+  const toggle = (item: AgentRequestReviewItem) => {
+    if (readOnly || item.disabled) return
+    const next = new Set(chosen)
+    if (next.has(item.id)) next.delete(item.id)
+    else next.add(item.id)
+    set(next)
+  }
+  // The row Tab comes to: the last one the keys were on.
+  const [active, setActive] = React.useState(0)
+  const at = Math.min(active, Math.max(0, items.length - 1))
+  const list = React.useRef<HTMLDivElement>(null)
+  const rowAt = (index: number) =>
+    list.current?.querySelectorAll<HTMLElement>(
+      "[data-slot=agent-request-review-item]"
+    )[index]
+  const viewport = useVisualViewport()
+  const [watch, overflows] = useOverflow<HTMLDivElement>()
+  const setList = React.useCallback(
+    (element: HTMLDivElement | null) => {
+      list.current = element
+      return watch(element)
+    },
+    [watch]
+  )
+  const ids = React.useId()
+  const metaId = (index: number) => `${ids}-meta-${index}`
+  const titleId = (index: number) => `${ids}-title-${index}`
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      data-slot="agent-request-review"
+      data-read-only={readOnly || undefined}
+      className={cn("flex min-w-0 flex-col", className)}
+      {...props}
+    >
+      {choosing && (
+        <div
+          data-slot="agent-request-review-head"
+          className="-mx-2 flex min-h-8 items-center gap-2 px-2 pointer-coarse:min-h-11"
+        >
+          {readOnly ? null : (
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={all}
+              data-slot="agent-request-review-all"
+              onClick={toggleAll}
+              className="-mx-1 flex items-center gap-2 rounded-md px-1 py-1 text-2sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <ReviewMark state={all} />
+              {labels.selectAll}
+            </button>
+          )}
+          <span
+            data-slot="agent-request-review-count"
+            aria-live="polite"
+            className="ms-auto text-xs text-muted-foreground tabular-nums"
+          >
+            {labels.count(count, items.length)}
+          </span>
+        </div>
+      )}
+      <div
+        ref={setList}
+        role={choosing ? "group" : "list"}
+        aria-label={label}
+        data-slot="agent-request-review-list"
+        // A scrolled list without checkboxes: reached by Tab to scroll.
+        tabIndex={!choosing && overflows ? 0 : undefined}
+        // Its rows 8px past its edges, their marks under "Select all"'s.
+        className="-mx-2 grid min-w-0 content-start gap-0.5 overflow-y-auto overscroll-contain rounded-md py-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        style={{
+          maxHeight: viewport.height
+            ? `min(320px, ${Math.round(viewport.height * 0.4)}px)`
+            : "min(320px, 40dvh)",
+        }}
+        onKeyDown={(event) => {
+          if (!choosing) return
+          const index = items.findIndex(
+            (_, i) => rowAt(i) === document.activeElement
+          )
+          if (index < 0) return
+          const go = (to: number) => {
+            event.preventDefault()
+            const next = Math.max(0, Math.min(items.length - 1, to))
+            setActive(next)
+            rowAt(next)?.focus()
+            rowAt(next)?.scrollIntoView?.({ block: "nearest" })
+          }
+          if (event.key === "ArrowDown") go(index + 1)
+          else if (event.key === "ArrowUp") go(index - 1)
+          else if (event.key === "Home") go(0)
+          else if (event.key === "End") go(items.length - 1)
+          else if (event.key === " ") {
+            event.preventDefault()
+            toggle(items[index]!)
+          } else if (
+            event.key.toLowerCase() === "a" &&
+            (event.metaKey || event.ctrlKey) &&
+            !event.altKey &&
+            !event.shiftKey
+          ) {
+            // The list's, not the page's text.
+            event.preventDefault()
+            toggleAll()
+          }
+        }}
+      >
+        {items.map((item, index) => {
+          const isChosen = chosen.has(item.id)
+          const meta = item.meta?.length ? (
+            <span
+              id={metaId(index)}
+              className="grid min-w-0 text-xs leading-4 text-muted-foreground"
+            >
+              {item.meta.map((fact, i) => (
+                <span key={i} className="min-w-0 [overflow-wrap:anywhere]">
+                  {fact.label !== undefined && (
+                    <>
+                      <span className="text-subtle-foreground">
+                        {fact.label}
+                      </span>
+                      <span className="sr-only">:</span>{" "}
+                    </>
+                  )}
+                  {fact.value}
+                  {/* A pause between facts, said. */}
+                  {i < item.meta!.length - 1 && (
+                    <span className="sr-only">, </span>
+                  )}
+                </span>
+              ))}
+            </span>
+          ) : null
+          const words = (
+            <span className="grid min-w-0 gap-0.5">
+              <span
+                id={titleId(index)}
+                data-slot="agent-request-review-title"
+                className="min-w-0 text-2sm leading-5 [overflow-wrap:anywhere]"
+              >
+                {item.title}
+              </span>
+              {meta}
+            </span>
+          )
+          if (!choosing)
+            return (
+              <div
+                key={item.id}
+                role="listitem"
+                data-slot="agent-request-review-item"
+                className="min-w-0 rounded-md px-2 py-1"
+              >
+                {words}
+              </div>
+            )
+          return (
+            <div
+              key={item.id}
+              role="checkbox"
+              aria-checked={isChosen}
+              aria-disabled={item.disabled || undefined}
+              aria-readonly={readOnly || undefined}
+              // Named by its title, described by its facts.
+              aria-labelledby={titleId(index)}
+              aria-describedby={meta ? metaId(index) : undefined}
+              tabIndex={index === at ? 0 : -1}
+              data-slot="agent-request-review-item"
+              data-checked={isChosen || undefined}
+              data-disabled={item.disabled || undefined}
+              title={
+                readOnly
+                  ? isChosen
+                    ? labels.selected
+                    : labels.notSelected
+                  : undefined
+              }
+              onFocus={() => setActive(index)}
+              onClick={() => toggle(item)}
+              className={cn(
+                "flex min-w-0 items-start gap-2 rounded-md px-2 py-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset pointer-coarse:min-h-11 pointer-coarse:py-2",
+                !readOnly && !item.disabled && "cursor-default hover:bg-muted",
+                item.disabled && "text-muted-foreground",
+                readOnly && !isChosen && "text-muted-foreground"
+              )}
+            >
+              <span className="flex h-5 shrink-0 items-center">
+                <ReviewMark state={isChosen} />
+              </span>
+              {words}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 export {
   AgentRequest,
+  AgentRequestReview,
+  type AgentRequestReviewItem,
+  type AgentRequestReviewLabels,
   AgentRequestHeader,
   AgentRequestAnswer,
   AgentRequestOption,
