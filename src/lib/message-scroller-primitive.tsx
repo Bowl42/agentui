@@ -2267,10 +2267,6 @@ function useMessageScrollerController({
   // scrollbar, or carrying a text selection past its edge): the reader's
   // scrolling, which keepEndThroughRebuild leaves alone.
   const pointerHeldRef = React.useRef(false)
-  // agentui: where the last scroll event left the viewport while following
-  // (a script's scroll is told by one before the next frame): the place a
-  // rebuild is measured from.
-  const followedScrollTopRef = React.useRef(0)
 
   // agentui: a message rebuilt in place, its nodes taken out and put back
   // with a layout read in between (as a renderer does finishing a streamed
@@ -2279,7 +2275,11 @@ function useMessageScrollerController({
   // below again and the scroll read as the reader's, so following was let
   // go. Seen as the task that did it ends, before any scroll is read, the
   // end is taken back at once. Read only where nodes went, as only that
-  // shrinks the content.
+  // shrinks the content. Measured from the end, not from where the last
+  // scroll event left it: a rebuild in the frame a jump to the end was
+  // made in (rows far up unmounting, windowed, as a conversation opens)
+  // comes before that jump's scroll event, and moves the scroll up by
+  // less than the jump.
   const keepEndThroughRebuild = React.useCallback(
     (mutations: MutationRecord[]) => {
       const viewport = viewportRef.current
@@ -2296,7 +2296,7 @@ function useMessageScrollerController({
 
       if (
         viewport.scrollTop <
-        followedScrollTopRef.current - SCROLL_POSITION_EPSILON
+        getMaxScrollTop(viewport) - SCROLL_POSITION_EPSILON
       ) {
         scrollToEnd({ behavior: "auto" })
       }
@@ -2353,10 +2353,6 @@ function useMessageScrollerController({
   const scrollIdleRef = React.useRef(0)
   const syncAfterScroll = React.useCallback(() => {
     scheduleVisibilitySync()
-
-    if (modeRef.current === "following-bottom" && viewportRef.current) {
-      followedScrollTopRef.current = viewportRef.current.scrollTop
-    }
 
     if (scrollFrameRef.current !== null) {
       return
