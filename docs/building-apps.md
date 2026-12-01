@@ -3295,8 +3295,11 @@ const [open, setOpen] = useFold(`${message.id}:clamp`, false)
 </Clamp>
 ```
 
-- The row is there only when there are more lines; lines are counted
-  as the reader sees them, wrapped lines included. `labels` gives its
+- It is cut only from twice `lines` (12 by default), so opening it
+  always at least doubles what was shown: a message a few lines over
+  shows whole, rather than cut to hide about what its row would take.
+  The row is there only when it is cut; lines are counted as the reader
+  sees them, wrapped lines included. `labels` gives its
   text in other languages:
   ``{ more: "Alles anzeigen", less: "Einklappen", lines: (n) => `${n} Zeilen insgesamt`, collapse: "Einklappen" }``.
 - Open and scrolled past its start, a bar sticks to the top of what
