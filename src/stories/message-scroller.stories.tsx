@@ -355,6 +355,58 @@ export const FollowsThroughARebuild: Story = {
   },
 }
 
+/**
+ * A rebuild in the frame the end was followed to, before that scroll is
+ * told (a message far up unmounting, windowed, as a conversation opens):
+ * WebKit moves the scroll up by what the rebuild took, less than the
+ * jump. The end is still followed, not left with no button to it.
+ */
+export const FollowsThroughARebuildAfterAJump: Story = {
+  render: () => <Streaming />,
+  play: async ({ canvas }) => {
+    const viewport = canvas.getByRole("region", { name: "Conversation" })
+    const more = canvas.getByRole("button", { name: "Stream more" })
+    const gap = () =>
+      viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop
+    const grow = async () => {
+      const height = viewport.scrollHeight
+      more.click()
+      await waitFor(() => expect(viewport.scrollHeight).toBeGreaterThan(height))
+      await still(viewport)
+    }
+    await grow()
+    await grow()
+    await expect(gap()).toBeLessThanOrEqual(1)
+    const reply = viewport.querySelector<HTMLElement>(
+      '[data-message-id="reply"] [data-slot="message-content"]'
+    )!
+    // Observed after the scroller's own observer: this frame comes after
+    // the one that follows the growth to the end, before its scroll event.
+    const content = viewport.querySelector<HTMLElement>(
+      "[data-slot=message-scroller-content]"
+    )!
+    const rebuilt = new Promise<void>((resolve) => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect()
+        requestAnimationFrame(() => {
+          const line = reply.firstElementChild!
+          line.remove()
+          reply.getBoundingClientRect()
+          reply.prepend(line)
+          resolve()
+        })
+      })
+      observer.observe(content)
+    })
+    const height = viewport.scrollHeight
+    more.click()
+    await waitFor(() => expect(viewport.scrollHeight).toBeGreaterThan(height))
+    await rebuilt
+    await still(viewport)
+    await expect(gap()).toBeLessThanOrEqual(1)
+  },
+}
+
 /** The scroll buttons, which show only while there is room to scroll. */
 export const ScrollButtons: Story = {
   render: () => <Chat />,
