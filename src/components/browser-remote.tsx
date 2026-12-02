@@ -156,12 +156,96 @@ type BrowserRemoteInput =
     }
   /** Text from no key: dictation, an emoji picker. */
   | { type: "text"; text: string }
-  | { type: "paste"; text: string }
+  /**
+   * A paste: its plain text ("" with none), its HTML and its files, as
+   * the clipboard had them. Sent when it has any of them.
+   */
+  | {
+      type: "paste"
+      text: string
+      html?: string | undefined
+      files: File[]
+    }
   /** The page's room changed: size the remote viewport to it. */
   | { type: "resize"; width: number; height: number; devicePixelRatio: number }
   | { type: "select"; values: string[] }
   | { type: "select-cancel" }
   | { type: "dialog"; accept: boolean; text?: string | undefined }
+
+/**
+ * The page's selection for a copy or a cut, given at once in the key's
+ * event: its text, and, when the page has them, its other formats
+ * (HTML, a picture). Promises, so the clipboard is written in the key's
+ * event (as Safari asks) while the app reads them from the remote page.
+ */
+type BrowserRemoteCopy = {
+  /** Undefined (or "") when nothing is selected: nothing is written. */
+  text: Promise<string | undefined>
+  formats?:
+    | Promise<
+        { html?: string | undefined; image?: Blob | undefined } | undefined
+      >
+    | undefined
+}
+
+/** Whether the clipboard takes a type; the web's own ones where unsaid. */
+function clipboardTakes(type: string) {
+  const supports = (
+    ClipboardItem as unknown as { supports?: (type: string) => boolean }
+  ).supports
+  return supports
+    ? supports(type)
+    : ["text/plain", "text/html", "image/png"].includes(type)
+}
+
+/**
+ * A copy's selection onto the clipboard: its text at once, while the
+ * key's event lasts (a promise in a ClipboardItem keeps it), else by
+ * writeText; then, once read, its other formats with it, the text
+ * staying if they cannot be written. Nothing without text. `current`
+ * says whether this copy is still the latest: a later one is not
+ * overwritten by an earlier's formats.
+ */
+function writeCopy(copy: BrowserRemoteCopy, current: () => boolean) {
+  const clipboard = navigator.clipboard
+  if (!clipboard) return
+  const text = copy.text.then(
+    (value) => value || undefined,
+    () => undefined
+  )
+  const plain = (value: string) => new Blob([value], { type: "text/plain" })
+  const fallback = () =>
+    text.then((value) =>
+      value === undefined || !current() ? undefined : clipboard.writeText(value)
+    )
+  const first =
+    typeof ClipboardItem !== "undefined" && clipboard.write
+      ? clipboard.write([
+          new ClipboardItem({
+            "text/plain": text.then((value) => {
+              if (value === undefined) throw new Error("Nothing selected")
+              return plain(value)
+            }),
+          }),
+        ])
+      : Promise.reject(new Error("No ClipboardItem"))
+  void first
+    .catch(fallback)
+    .then(async () => {
+      const value = await text
+      const formats = await copy.formats?.catch(() => undefined)
+      if (value === undefined || !formats || !current()) return
+      const items: Record<string, Blob> = { "text/plain": plain(value) }
+      if (formats.html && clipboardTakes("text/html"))
+        items["text/html"] = new Blob([formats.html], { type: "text/html" })
+      const image = formats.image
+      if (image && clipboardTakes(image.type || "image/png"))
+        items[image.type || "image/png"] = image
+      if (Object.keys(items).length > 1)
+        await clipboard.write([new ClipboardItem(items)])
+    })
+    .catch(() => {})
+}
 
 type BrowserRemoteLabels = {
   /** A dialog's title: "example.com says". */
@@ -227,6 +311,7 @@ function BrowserRemotePage({
   title,
   host,
   remote,
+  page,
   inert = false,
   onInput,
   copySelection,
@@ -237,11 +322,16 @@ function BrowserRemotePage({
   /** The page's host, for a dialog's title. */
   host: string
   remote: BrowserRemote
+  /** The page's id, on it as `data-page`, for an app with several. */
+  page?: string | undefined
   /** While the agent drives it: its input waits. */
   inert?: boolean
   onInput: (input: BrowserRemoteInput) => void
-  /** The page's selected text, for a copy. */
-  copySelection?: (() => Promise<string | undefined>) | undefined
+  /**
+   * The page's selection, for a copy (⌘C, Ctrl+C) or a cut (⌘X, Ctrl+X;
+   * the app then removes it from the page), returned at once.
+   */
+  copySelection?: ((action: "copy" | "cut") => BrowserRemoteCopy) | undefined
   /** A key that is the app's (a shortcut): true, and it is not sent. */
   shortcut?: ((event: KeyboardEvent) => boolean) | undefined
   labels?: Partial<BrowserRemoteLabels> | undefined
@@ -453,6 +543,11 @@ function BrowserRemotePage({
     send(input)
   }
 
+  // The copies made, the latest's formats the only ones written.
+  const copies = React.useRef(0)
+  // The keys pressed for a copy, a cut or a paste, by code: not the
+  // page's, so neither is their release.
+  const taken = React.useRef(new Set<string>())
   const key = (
     event: React.KeyboardEvent<HTMLTextAreaElement>,
     action: "down" | "up"
@@ -462,15 +557,23 @@ function BrowserRemotePage({
     // An input method's: its composition says it.
     if (native.isComposing || event.keyCode === 229) return
     const command = event.metaKey || event.ctrlKey
+    // A key whose press was the panel's: its release too.
+    if (action === "up" && taken.current.delete(event.code)) return
     if (action === "down" && command && !event.altKey) {
       const letter = event.key.toLowerCase()
       // Pasting: the paste event says what.
-      if (letter === "v") return
-      if (letter === "c" && copySelection) {
+      if (letter === "v") {
+        taken.current.add(event.code)
+        return
+      }
+      if ((letter === "c" || letter === "x") && copySelection) {
         event.preventDefault()
-        void copySelection().then((text) => {
-          if (text) void navigator.clipboard?.writeText(text).catch(() => {})
-        })
+        taken.current.add(event.code)
+        const copy = ++copies.current
+        writeCopy(
+          copySelection(letter === "x" ? "cut" : "copy"),
+          () => copy === copies.current
+        )
         return
       }
     }
@@ -510,6 +613,7 @@ function BrowserRemotePage({
     <div
       ref={root}
       data-slot="browser-remote"
+      data-page={page}
       data-pending={shown ? undefined : ""}
       className="relative size-full overflow-hidden bg-white outline-none"
       style={{ cursor: remote.cursor ?? "default" }}
@@ -639,8 +743,12 @@ function BrowserRemotePage({
         onPaste={(event) => {
           event.preventDefault()
           if (inert) return
-          const text = event.clipboardData.getData("text/plain")
-          if (text) send({ type: "paste", text })
+          const data = event.clipboardData
+          const text = data.getData("text/plain")
+          const html = data.getData("text/html")
+          const files = Array.from(data.files)
+          if (text || html || files.length > 0)
+            send({ type: "paste", text, ...(html ? { html } : {}), files })
         }}
       />
       {select && shown && (
@@ -948,6 +1056,7 @@ export {
   type BrowserModifiers,
   type BrowserRemote,
   type BrowserRemoteBox,
+  type BrowserRemoteCopy,
   type BrowserRemoteDialog,
   type BrowserRemoteFrame,
   type BrowserRemoteInput,

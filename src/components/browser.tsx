@@ -88,6 +88,7 @@ import {
   type BrowserPickOptions,
   type BrowserNetworkRequest,
   type BrowserRecent,
+  type BrowserRemoteCopy,
   type BrowserRemoteInput,
   type BrowserWebContent,
   type BrowserWebLabels,
@@ -1053,9 +1054,15 @@ type BrowserWebProps = {
    */
   onRemoteInput?:
     ((page: BrowserPage, input: BrowserRemoteInput) => void) | undefined
-  /** A remote page's selected text, read for a copy (⌘C, Ctrl+C). */
+  /**
+   * A remote page's selection, for a copy (⌘C, Ctrl+C) or a cut (⌘X,
+   * Ctrl+X; the app then removes it from the page): returned at once,
+   * its text and other formats promises (`BrowserRemoteCopy`), so the
+   * clipboard is written in the key's event.
+   */
   copyRemoteSelection?:
-    ((page: BrowserPage) => Promise<string | undefined>) | undefined
+    | ((page: BrowserPage, action: "copy" | "cut") => BrowserRemoteCopy)
+    | undefined
   /**
    * A key the app keeps for itself while a remote page has the keys
    * (its shortcuts): true, and it is not sent to the page.
@@ -2919,6 +2926,7 @@ function WebView({
   return (
     <BrowserWebPage
       title={page.title}
+      page={page.id}
       location={page.location}
       content={content}
       view={webView(tab)}
@@ -2936,7 +2944,7 @@ function WebView({
       onRefreshNetwork={onRefreshNetwork && (() => onRefreshNetwork(page))}
       onRemoteInput={onRemoteInput && ((input) => onRemoteInput(page, input))}
       copyRemoteSelection={
-        copyRemoteSelection && (() => copyRemoteSelection(page))
+        copyRemoteSelection && ((action) => copyRemoteSelection(page, action))
       }
       remoteShortcut={remoteShortcut}
       notRunningActions={web.notRunningActions?.(page)}
@@ -3150,6 +3158,7 @@ export type {
   BrowserModifiers,
   BrowserRemote,
   BrowserRemoteBox,
+  BrowserRemoteCopy,
   BrowserRemoteDialog,
   BrowserRemoteFrame,
   BrowserRemoteInput,

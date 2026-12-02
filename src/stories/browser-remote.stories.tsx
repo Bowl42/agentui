@@ -49,6 +49,14 @@ function drawPage(
 
 const received = fn<(input: BrowserRemoteInput) => void>()
 const copied = fn()
+
+// A PNG of one pixel.
+const pixel = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+  ),
+  (character) => character.charCodeAt(0)
+)
 const viewChanged = fn()
 
 /**
@@ -74,7 +82,10 @@ function Remote({
   source = "picture",
   then,
   switchAfter = 300,
+  selection = { text: "Pro plan" },
 }: {
+  /** The page's selection, as the app reads it for a copy. */
+  selection?: { text?: string; html?: string; image?: boolean }
   /** Its frames as pictures, drawn into the app's canvas, or a video. */
   source?: Source
   /** A while after the first frame (switchAfter ms), another kind. */
@@ -228,9 +239,24 @@ function Remote({
           if (input.type === "dialog")
             setRemote((current) => ({ ...current, dialog: undefined }))
         }}
-        copyRemoteSelection={async () => {
-          copied()
-          return "Pro plan"
+        copyRemoteSelection={(page, action) => {
+          copied(page.id, action)
+          // Read from the remote page a moment later, as over a socket.
+          const later = <Value,>(value: Value) =>
+            new Promise<Value>((resolve) => setTimeout(resolve, 20, value))
+          return {
+            text: later(selection.text),
+            formats: later(
+              selection.html || selection.image
+                ? {
+                    ...(selection.html ? { html: selection.html } : {}),
+                    ...(selection.image
+                      ? { image: new Blob([pixel], { type: "image/png" }) }
+                      : {}),
+                  }
+                : undefined
+            ),
+          }
         }}
         onWebViewChange={(page, view) => viewChanged(page.id, view)}
         remoteShortcut={(event) =>
@@ -455,6 +481,7 @@ export const Keys: Story = {
     // A copy: the page's selection, from the app.
     await userEvent.keyboard("{Control>}c{/Control}")
     await waitFor(() => expect(copied).toHaveBeenCalledTimes(1))
+    await expect(copied).toHaveBeenLastCalledWith("browser", "copy")
   },
 }
 
@@ -507,7 +534,202 @@ export const Composition: Story = {
     paste.clipboardData!.setData("text/plain", "hello@example.com")
     field.dispatchEvent(paste)
     await expect(sent("paste")).toEqual([
-      { type: "paste", text: "hello@example.com" },
+      { type: "paste", text: "hello@example.com", files: [] },
+    ])
+  },
+}
+
+/**
+ * The clipboard, played: what is written to it, each write's types and
+ * their contents as text (a picture's its size), a write failing while
+ * `failing`. Put back by the function it returns.
+ */
+function fakeClipboard() {
+  const writes: Record<string, string>[] = []
+  const texts: string[] = []
+  const state = { failing: false }
+  const clipboard = {
+    write: async (items: ClipboardItem[]) => {
+      if (state.failing)
+        throw new DOMException("Not allowed", "NotAllowedError")
+      const written: Record<string, string> = {}
+      for (const item of items)
+        for (const type of item.types) {
+          const blob = await item.getType(type)
+          written[type] = type.startsWith("image/")
+            ? `${blob.size} bytes`
+            : await blob.text()
+        }
+      writes.push(written)
+    },
+    writeText: async (text: string) => {
+      texts.push(text)
+    },
+  }
+  const was = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+  Object.defineProperty(navigator, "clipboard", {
+    value: clipboard,
+    configurable: true,
+  })
+  return {
+    writes,
+    texts,
+    state,
+    restore: () => {
+      if (was) Object.defineProperty(navigator, "clipboard", was)
+      else delete (navigator as { clipboard?: unknown }).clipboard
+    },
+  }
+}
+
+let clipboard: ReturnType<typeof fakeClipboard>
+
+/** Focused on the page, for its keys. */
+async function focusPage(canvasElement: HTMLElement) {
+  await drawn(canvasElement)
+  await userEvent.click(
+    canvasElement.querySelector<HTMLElement>("[data-slot=browser-remote]")!
+  )
+}
+
+/**
+ * A copy with more than text: the text written in the key's event, then
+ * with the page's HTML and picture once the app has read them. The
+ * panel names its page (`data-page`), for an app with several.
+ */
+export const CopyFormats: Story = {
+  args: {
+    selection: {
+      text: "Pro plan",
+      html: "<b>Pro</b> plan",
+      image: true,
+    },
+  },
+  beforeEach: () => {
+    clipboard = fakeClipboard()
+    return clipboard.restore
+  },
+  play: async ({ canvasElement }) => {
+    await focusPage(canvasElement)
+    await expect(
+      canvasElement.querySelector("[data-slot=browser-remote]")
+    ).toHaveAttribute("data-page", "browser")
+    await userEvent.keyboard("{Control>}c{/Control}")
+    await expect(copied).toHaveBeenLastCalledWith("browser", "copy")
+    await waitFor(() => expect(clipboard.writes).toHaveLength(2))
+    await expect(clipboard.writes[0]).toEqual({ "text/plain": "Pro plan" })
+    await expect(clipboard.writes[1]).toEqual({
+      "text/plain": "Pro plan",
+      "text/html": "<b>Pro</b> plan",
+      "image/png": `${pixel.length} bytes`,
+    })
+    await expect(clipboard.texts).toEqual([])
+    // Not the page's key.
+    await expect(sent("key").filter((input) => input.key === "c")).toEqual([])
+  },
+}
+
+/**
+ * A cut: the same, said to be a cut (the app removes the selection from
+ * the page); not sent as the page's key.
+ */
+export const Cut: Story = {
+  beforeEach: () => {
+    clipboard = fakeClipboard()
+    return clipboard.restore
+  },
+  play: async ({ canvasElement }) => {
+    await focusPage(canvasElement)
+    await userEvent.keyboard("{Meta>}x{/Meta}")
+    await expect(copied).toHaveBeenLastCalledWith("browser", "cut")
+    await waitFor(() =>
+      expect(clipboard.writes).toEqual([{ "text/plain": "Pro plan" }])
+    )
+    await expect(sent("key").filter((input) => input.key === "x")).toEqual([])
+  },
+}
+
+/** Nothing selected: the clipboard as it was. */
+export const CopyNothing: Story = {
+  args: { selection: {} },
+  beforeEach: () => {
+    clipboard = fakeClipboard()
+    return clipboard.restore
+  },
+  play: async ({ canvasElement }) => {
+    await focusPage(canvasElement)
+    await userEvent.keyboard("{Control>}c{/Control}")
+    await expect(copied).toHaveBeenCalledOnce()
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    await expect(clipboard.writes).toEqual([])
+    await expect(clipboard.texts).toEqual([])
+  },
+}
+
+/** Where a rich write is refused: the text by writeText. */
+export const CopyFallback: Story = {
+  args: CopyFormats.args,
+  beforeEach: () => {
+    clipboard = fakeClipboard()
+    clipboard.state.failing = true
+    return clipboard.restore
+  },
+  play: async ({ canvasElement }) => {
+    await focusPage(canvasElement)
+    await userEvent.keyboard("{Control>}c{/Control}")
+    await waitFor(() => expect(clipboard.texts).toEqual(["Pro plan"]))
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    await expect(clipboard.writes).toEqual([])
+  },
+}
+
+/**
+ * A paste of every kind: its text, HTML and files; HTML or a file alone
+ * is a paste too; nothing to paste, none.
+ */
+export const PasteFormats: Story = {
+  play: async ({ canvasElement }) => {
+    await focusPage(canvasElement)
+    const field = canvasElement.querySelector<HTMLTextAreaElement>(
+      "[data-slot=browser-remote-input]"
+    )!
+    // Filled once made: Firefox makes the event its own copy.
+    const paste = (fill: (data: DataTransfer) => void) => {
+      const event = new ClipboardEvent("paste", {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: new DataTransfer(),
+      })
+      fill(event.clipboardData!)
+      field.dispatchEvent(event)
+      return event
+    }
+    const file = new File([pixel], "pixel.png", { type: "image/png" })
+    paste((data) => {
+      data.setData("text/plain", "Pro plan")
+      data.setData("text/html", "<b>Pro</b> plan")
+    })
+    paste((data) => data.setData("text/html", "<img src=a.png>"))
+    paste((data) => data.items.add(file))
+    const none = paste(() => {})
+    await expect(none.defaultPrevented).toBe(true)
+    const pastes = sent("paste")
+    await expect(pastes).toHaveLength(3)
+    await expect(pastes[0]).toEqual({
+      type: "paste",
+      text: "Pro plan",
+      html: "<b>Pro</b> plan",
+      files: [],
+    })
+    await expect(pastes[1]).toEqual({
+      type: "paste",
+      text: "",
+      html: "<img src=a.png>",
+      files: [],
+    })
+    await expect(pastes[2]!.text).toBe("")
+    await expect(pastes[2]!.files.map((each) => each.name)).toEqual([
+      "pixel.png",
     ])
   },
 }

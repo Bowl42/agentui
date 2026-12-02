@@ -3988,14 +3988,25 @@ box, text }`). A frame's own document is read where it is the
     clickCount, modifiers; moves once a frame), `wheel`, `key` (down
     and up, with the text it types, Enter as `"\r"`), `composition`
     (start, update, end with the text committed), `text` (typed by no
-    key: dictation, an emoji picker), `paste`, `select` or
+    key: dictation, an emoji picker), `paste` (its `text`, `""` with
+    none, its `html` and its `files`, sent when it has any), `select` or
     `select-cancel`, and `dialog` (`accept`, a prompt's `text`). A press
     focuses the page. By touch or a pen, the screen's keyboard comes up
     only while `remote.caret` is set (a field of the page's is focused),
     not for a tap anywhere else; a hardware keyboard's keys still go to
     the page. Its keys then are the page's, Tab and the arrows
     too, but for those `remoteShortcut(event)` keeps for the app. ⌘C or
-    Ctrl+C copies `copyRemoteSelection(page)`'s text. Pointing at an
+    Ctrl+C copies what `copyRemoteSelection(page, "copy")` returns, at
+    once in the key's event: `{ text, formats? }`, promises of the
+    selection's text and of its `html` and `image` (a `Blob`). The text
+    is written while the key's event lasts (a promise in a
+    `ClipboardItem`, as Safari asks), else by `writeText`; once the
+    formats come, they are written with it where
+    `ClipboardItem.supports` them, the text staying if they cannot be.
+    Nothing is written without text. ⌘X or Ctrl+X is a cut: the same,
+    with `"cut"`, for the app to remove the selection from the page.
+    Neither key, nor a paste's, goes to the page. The panel has its
+    page's id as `data-page`. Pointing at an
     element needs `inspectElement`; the agent's layer, the devices and
     the drawer work as on a frame; "Dark color scheme" is the view's
     `dark`, for the app to apply remotely: `onWebViewChange(page, view)` gives

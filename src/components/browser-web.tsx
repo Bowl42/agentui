@@ -50,6 +50,7 @@ import {
   BrowserRemotePage,
   defaultRemoteLabels,
   type BrowserRemote,
+  type BrowserRemoteCopy,
   type BrowserRemoteInput,
   type BrowserRemoteLabels,
 } from "@/components/browser-remote"
@@ -714,6 +715,7 @@ function BrowserStage({
  */
 function BrowserWebPage({
   title,
+  page,
   location,
   content,
   view,
@@ -734,6 +736,8 @@ function BrowserWebPage({
   labels,
 }: {
   title: string
+  /** Its page's id: a remote page's `data-page`. */
+  page?: string | undefined
   /**
    * Where it is, as its address bar says, e.g. a dev server's address
    * where its `url` is the app's proxy of it: its host names it where
@@ -763,8 +767,12 @@ function BrowserWebPage({
   onRefreshNetwork?: (() => void) | undefined
   /** The reader's input on a `remote` page, for the remote browser. */
   onRemoteInput?: ((input: BrowserRemoteInput) => void) | undefined
-  /** A `remote` page's selected text, for a copy. */
-  copyRemoteSelection?: (() => Promise<string | undefined>) | undefined
+  /**
+   * A `remote` page's selection, for a copy or a cut, returned at once
+   * (`BrowserRemotePage`'s `copySelection`).
+   */
+  copyRemoteSelection?:
+    ((action: "copy" | "cut") => BrowserRemoteCopy) | undefined
   /** A key that is the app's, not the remote page's: true. */
   remoteShortcut?: ((event: KeyboardEvent) => boolean) | undefined
   /** Where nothing runs: the app's buttons, e.g. to start the server. */
@@ -870,6 +878,7 @@ function BrowserWebPage({
             title={title}
             host={host}
             remote={content.remote}
+            page={page}
             inert={agent !== undefined || view.picking}
             onInput={(input) => onRemoteInput?.(input)}
             copySelection={copyRemoteSelection}
@@ -1576,6 +1585,7 @@ export type {
   BrowserModifiers,
   BrowserRemote,
   BrowserRemoteBox,
+  BrowserRemoteCopy,
   BrowserRemoteDialog,
   BrowserRemoteFrame,
   BrowserRemoteInput,
