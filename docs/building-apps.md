@@ -2311,6 +2311,9 @@ click chooses and closes, and the focus goes back to the trigger.
   chosen, e.g. on a page of a bigger picker; `onOpenChange` says why it
   closes (`"escape-key"`), so a picker with pages can take Escape back a
   page first. `ModelPicker` is built so.
+- `ComposerSelectContent`'s `pageHeader` (a `CoverPageHeader`) takes the
+  page's header on a touch-first screen, in place of its back arrow and
+  title: Cancel, a title and Done, say.
 - Of many items (a checkout of 160 branches), make the search's text the
   app's with `search` and `onSearchChange`. The app can then render a
   few items while it is empty and all of them while there is a search,
@@ -2482,6 +2485,66 @@ decides either way.
 - No models at all says "No models yet"; a search with none, "No models
   found". `error` (with `onRetry`) is a row under the list with Retry;
   what it has stays listed.
+
+#### Scopes, places and sections
+
+An app that picks a model in a scope (who answers) and a place (where
+the requests go) gives every group at once, each tagged with its
+`scope` and `place`; the lists show those of the chosen ones, and a
+search finds all of them.
+
+```tsx
+<ModelPicker
+  groups={groups} // each { …, scope: "agent", place: "linux-box", subtitle }
+  scopes={[{ id: "agent", label: "Agent", icon }]}
+  scope={scope}
+  onScopeChange={setScope}
+  places={[{ id: "linux-box", label: "linux-box", icon, dot: true, loading }]}
+  place={place}
+  onPlaceChange={setPlace}
+  sectionOpen={open} // { "API keys": false }
+  onSectionOpenChange={(section, next) => …}
+  triggerLead={{ icon, label: "Agent" }}
+  …
+/>
+```
+
+- **Scopes** are a rail of their icons at the popup's start (48px more:
+  528px with a rail of groups), each named by its label, which shows on
+  hover; ↑↓ Home End move and choose. On a phone or a touch-first
+  screen they are a row, `labels.scope` and the chosen one, opening a
+  list of them with a tick on the chosen one.
+- **Places** are a row over the lists: each its icon, label and an
+  optional neutral `dot` (not a colour of success); the chosen one on
+  the list's chosen row's grey; it scrolls sideways when they do not
+  fit. Pills on a phone or a touch-first screen. A place `loading` shows
+  the spinner row in place of its groups.
+- The picker only says what the reader chose: `onScopeChange` and
+  `onPlaceChange` at once on a desktop, what each means is the app's.
+  A search's model in another scope or place says those too, with
+  `onValueChange`, so the place shown is the model's. A search's
+  headings say where: "linux-box · Local · Ollama".
+- **Sections** of the rail (`section`, `sectionIcon`) are set apart by a
+  rule, their headings in the text's colour. With
+  `onSectionOpenChange`, a heading folds its section: one row, its
+  name and how many groups, that opens it again; `sectionOpen` says
+  which are open (all, unless said).
+- Beside a rail, a group's pane is its `header` (e.g. a compact
+  `UsageMeterList` of its plan's windows), its models, the field for an
+  id (`customInput`), then the thinking.
+- `triggerLead` starts the trigger: an icon and words never cut short,
+  then the group's icon and the model's name, cut short from its end.
+  Its `label` is said first in the trigger's name (`labels.trigger`).
+- On a touch-first screen the picker is a page with Cancel, its title
+  and Done. What the reader changes there (the scope, the place, the
+  model, the thinking) is held till Done, which says it all; Cancel
+  drops it. The page: the scope's row, the search, the places as pills,
+  then each section's groups in a card, a row a group with its
+  `labelEnd` and, where it holds the chosen model, that model's name
+  ("94% · Opus 5.5"). A group opens its own page: Back, its name and
+  Done; its `subtitle`, its `header` as a card, its models with a tick,
+  the field for an id and the thinking as steps to tap (a `radiogroup`),
+  not a slider. `EffortSlider`'s `steps` gives that anywhere.
 
 ### `voice-mode`
 
@@ -2987,6 +3050,9 @@ muted text's grey, for a use that is normal, so that only `warning`
   />
   ```
 
+- `UsageMeterList`'s `variant="compact"`: a row a meter, in columns the
+  rows share: its label, a thin bar, its `valueText` and its own
+  `detail` (when it resets), e.g. a plan's windows over its models.
 - `UsageMeterBreakdown`: a ghost button with the meter and `children`,
   named by `label` and them ("Tokens: 31%"), or by `label` and
   `valueText` with none. Its popover: `title` (by default `label`),

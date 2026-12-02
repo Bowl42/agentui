@@ -23,6 +23,11 @@ import {
 
 import { Button } from "@/components/ui/button"
 import {
+  CoverPageAction,
+  CoverPageHeader,
+  CoverPageTitle,
+} from "@/components/cover-page"
+import {
   ComposerSelect,
   ComposerSelectContent,
   ComposerSelectItem,
@@ -140,7 +145,42 @@ type ModelGroup = {
    * e.g. its provider's plan and usage.
    */
   header?: React.ReactNode
+  /**
+   * A line under its name on its page on a touch-first screen, the
+   * app's: "Signed in as sam@example.com".
+   */
+  subtitle?: React.ReactNode
+  /** The `places` entry it is listed under, by id; under every one if none. */
+  place?: string
+  /** The `scopes` entry it is listed under, by id; under every one if none. */
+  scope?: string
   models: ModelOption[]
+}
+
+/**
+ * A scope the models are chosen in, e.g. who answers: an icon in a rail
+ * at the popup's start, its name on hover; a row opening a list of them
+ * on a touch-first screen. Its groups are those whose `scope` is its id.
+ */
+type ModelScope = {
+  id: string
+  label: string
+  icon: React.ReactNode
+}
+
+/**
+ * A place the requests go, e.g. a machine or an account: one of a row of
+ * them over the lists (pills on a touch-first screen). Its groups are
+ * those whose `place` is its id.
+ */
+type ModelPlace = {
+  id: string
+  label: string
+  icon?: React.ReactNode
+  /** A neutral dot after its label, e.g. "connected". */
+  dot?: boolean
+  /** Its groups are still coming: the spinner row, in place of them. */
+  loading?: boolean
 }
 
 /**
@@ -171,6 +211,9 @@ type ModelPickerPage = {
 type ModelCustomPlace = {
   group?: string | undefined
   page?: string | undefined
+  /** The `places` and `scopes` entries shown, where there are some. */
+  place?: string | undefined
+  scope?: string | undefined
 }
 
 /** A setting of a purpose's model for this conversation: "Aspect". */
@@ -279,6 +322,14 @@ type ModelPickerLabels = {
   saving: string
   /** Pinning or unpinning failed. */
   saveFailed: string
+  /** The rail of `scopes`, its name; the touch row's label and its page's title. */
+  scope: string
+  /** The row of `places`, its name. */
+  places: string
+  /** A folded section's row: how many groups it has, "4 groups". */
+  sectionGroups: (count: number) => string
+  /** On a touch-first screen, the page's button that drops what was changed. */
+  cancel: string
 }
 
 const defaultLabels: ModelPickerLabels = {
@@ -320,19 +371,46 @@ const defaultLabels: ModelPickerLabels = {
   unpin: "Unpin",
   saving: "Saving…",
   saveFailed: "Couldn't save",
+  scope: "Scope",
+  places: "Places",
+  sectionGroups: (count) => `${count} ${count === 1 ? "group" : "groups"}`,
+  cancel: "Cancel",
+}
+
+/** An element's height as it changes, by a ref to put on it; 0 without. */
+function useHeight() {
+  const [height, setHeight] = React.useState(0)
+  const measure = React.useCallback((node: HTMLElement | null) => {
+    if (!node) return
+    const update = () => setHeight(node.offsetHeight)
+    update()
+    const sizes = new ResizeObserver(update)
+    sizes.observe(node)
+    return () => {
+      sizes.disconnect()
+      setHeight(0)
+    }
+  }, [])
+  return [height, measure] as const
 }
 
 /** A group's own header, over its models, where it is shown. */
 function GroupHeader({
   group,
   ref,
+  className,
 }: {
   group: ModelGroup
   ref?: React.Ref<HTMLDivElement>
+  className?: string
 }) {
   if (group.header === undefined || group.header === null) return null
   return (
-    <div ref={ref} data-slot="model-picker-group-header" className="px-2 pb-1">
+    <div
+      ref={ref}
+      data-slot="model-picker-group-header"
+      className={cn("px-2 pb-1", className)}
+    >
       {group.header}
     </div>
   )
@@ -358,6 +436,13 @@ const fullName = (group: Pick<ModelGroup, "label" | "section">) =>
 /** A model's tag after its name: a hairline, small and grey. */
 const modelBadge =
   "shrink-0 rounded-sm px-1 text-2xs leading-4 font-normal text-subtle-foreground ring-1 ring-border ring-inset"
+
+/**
+ * A section's heading in the rail: its mark and name, in the text's
+ * colour, as a row of the rail's.
+ */
+const sectionRow =
+  "flex h-7 items-center gap-2 px-2 text-xs font-medium text-foreground [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5"
 
 /** A heading over a run of rows: "Recent", "This conversation". */
 const sectionHeading =
@@ -584,6 +669,7 @@ function EffortSlider({
   warning,
   formatDefault = defaultLabels.effortDefault,
   formatReset = defaultLabels.effortReset,
+  steps = false,
   className,
 }: {
   efforts: ModelEffort[]
@@ -605,6 +691,11 @@ function EffortSlider({
   formatDefault?: (label: string) => string
   /** The button back to the default: "Back to the default, Medium". */
   formatReset?: (label: string) => string
+  /**
+   * Its steps as buttons side by side, one tapped to choose it, in
+   * place of a slider: for a finger, on a touch-first screen.
+   */
+  steps?: boolean
   className?: string
 }) {
   const id = React.useId()
@@ -661,6 +752,71 @@ function EffortSlider({
             }}
           />
         )}
+        {lines}
+      </div>
+    )
+  }
+
+  if (steps) {
+    // Its name over a row of its steps, each as wide, the chosen one
+    // raised; ←→ move among them, as radios.
+    const move = (event: React.KeyboardEvent<HTMLDivElement>) => {
+      const forward = ["ArrowRight", "ArrowDown"].includes(event.key)
+      const backward = ["ArrowLeft", "ArrowUp"].includes(event.key)
+      if (!forward && !backward) return
+      event.preventDefault()
+      // Mirrored right to left, across.
+      const mirrored =
+        getComputedStyle(event.currentTarget).direction === "rtl" &&
+        event.key.startsWith("ArrowL") !== event.key.startsWith("ArrowR")
+      const by = (forward ? 1 : -1) * (mirrored ? -1 : 1)
+      const step = Math.min(last, Math.max(0, index + by))
+      const effort = efforts[step]
+      if (!effort) return
+      if (effort.value !== value) onValueChange(effort.value)
+      event.currentTarget
+        .querySelector<HTMLElement>(`[data-step="${step}"]`)
+        ?.focus()
+    }
+    return (
+      <div
+        data-slot="effort-slider"
+        data-variant="steps"
+        className={cn("grid gap-2", className)}
+      >
+        {heading(null)}
+        <div
+          role="radiogroup"
+          aria-labelledby={id}
+          onKeyDown={move}
+          className="grid auto-cols-fr grid-flow-col gap-1 rounded-lg bg-muted p-1"
+        >
+          {efforts.map((effort, step) => {
+            const checked = step === index
+            return (
+              <button
+                key={effort.value}
+                type="button"
+                role="radio"
+                data-step={step}
+                data-default={effort.value === defaultValue ? "" : undefined}
+                aria-checked={checked}
+                aria-label={
+                  effort.value === defaultValue
+                    ? formatDefault(effort.label)
+                    : effort.label
+                }
+                tabIndex={checked ? 0 : -1}
+                onClick={() => {
+                  if (effort.value !== value) onValueChange(effort.value)
+                }}
+                className="flex h-9 min-w-0 cursor-pointer items-center justify-center rounded-md px-2 text-2sm text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-background aria-checked:font-medium aria-checked:text-foreground aria-checked:shadow-sm"
+              >
+                <span className="truncate">{effort.label}</span>
+              </button>
+            )
+          })}
+        </div>
         {lines}
       </div>
     )
@@ -747,6 +903,153 @@ function EffortSlider({
   )
 }
 
+/**
+ * The scopes, a rail of their icons at the popup's start: each named,
+ * its name on hover, the chosen one marked; ↑↓ Home End move and choose.
+ * It scrolls where they are more than its height.
+ */
+function ScopeRail({
+  scopes,
+  value,
+  onValueChange,
+  label,
+}: {
+  scopes: ModelScope[]
+  value: string | undefined
+  onValueChange: (id: string) => void
+  label: string
+}) {
+  const choose = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const keys = ["ArrowDown", "ArrowUp", "Home", "End"]
+    if (!keys.includes(event.key)) return
+    event.preventDefault()
+    const at = scopes.findIndex((item) => item.id === value)
+    const to =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? scopes.length - 1
+          : Math.min(
+              scopes.length - 1,
+              Math.max(0, at + (event.key === "ArrowDown" ? 1 : -1))
+            )
+    const next = scopes[to]
+    if (!next) return
+    onValueChange(next.id)
+    event.currentTarget
+      .querySelector<HTMLElement>(`[data-scope="${CSS.escape(next.id)}"]`)
+      ?.focus()
+  }
+  return (
+    // As tall as the page beside it, its icons scrolling in it.
+    <div
+      data-slot="model-picker-scopes"
+      className="relative w-12 shrink-0 border-e"
+    >
+      <div
+        role="tablist"
+        aria-orientation="vertical"
+        aria-label={label}
+        onKeyDown={choose}
+        className="absolute inset-0 flex flex-col items-center gap-1 overflow-y-auto overscroll-contain py-1"
+      >
+        {scopes.map((item) => {
+          const chosen = item.id === value
+          return (
+            <Tooltip key={item.id}>
+              <TooltipTrigger
+                render={
+                  <button
+                    type="button"
+                    role="tab"
+                    data-scope={item.id}
+                    aria-label={item.label}
+                    aria-selected={chosen}
+                    tabIndex={
+                      chosen || (value === undefined && item === scopes[0])
+                        ? 0
+                        : -1
+                    }
+                    onClick={() => onValueChange(item.id)}
+                    className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-selected:bg-muted aria-selected:text-foreground [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5"
+                  />
+                }
+              >
+                {item.icon}
+              </TooltipTrigger>
+              <TooltipContent side="right">{item.label}</TooltipContent>
+            </Tooltip>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The places, a row of them over the lists (pills on a phone or a
+ * touch-first screen): each its icon, its name and its dot; the chosen
+ * one on the list's chosen row's grey. It scrolls sideways where they
+ * are more than its width.
+ */
+function PlaceRow({
+  places,
+  value,
+  onValueChange,
+  label,
+  pills = false,
+}: {
+  places: ModelPlace[]
+  value: string | undefined
+  onValueChange: (id: string) => void
+  label: string
+  pills?: boolean
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      data-slot="model-picker-places"
+      className={cn(
+        "flex [scrollbar-width:none] gap-1 overflow-x-auto overscroll-x-contain",
+        pills ? "gap-2 px-4 py-2" : "border-b px-1 py-1"
+      )}
+    >
+      {places.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          aria-pressed={item.id === value}
+          onClick={() => onValueChange(item.id)}
+          className={cn(
+            "flex shrink-0 cursor-pointer items-center gap-2 text-2sm whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+            pills
+              ? "h-9 rounded-full border px-3 text-foreground aria-pressed:border-transparent aria-pressed:bg-muted aria-pressed:font-medium"
+              : "h-7 rounded-md px-2 text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-muted aria-pressed:font-medium aria-pressed:text-foreground"
+          )}
+        >
+          {item.icon}
+          {item.label}
+          {item.dot && (
+            <span
+              aria-hidden="true"
+              data-slot="model-picker-place-dot"
+              // grid: mark (a status dot)
+              className="size-1.5 shrink-0 rounded-full bg-muted-foreground"
+            />
+          )}
+          {item.loading && (
+            <Spinner
+              aria-hidden="true"
+              className="size-3.5 text-muted-foreground"
+            />
+          )}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 /** Moves focus among a list's rows with the arrow keys, Home and End. */
 function moveFocus(event: React.KeyboardEvent<HTMLElement>) {
   const keys = ["ArrowDown", "ArrowUp", "Home", "End"]
@@ -793,11 +1096,30 @@ function PageHeader({
   )
 }
 
+/** What a touch-first screen's page holds till Done. */
+type Draft = {
+  value: string | null
+  effort: string | null | undefined
+  scope: string | undefined
+  place: string | undefined
+}
+
+/** The page of `pages` a page is in, by id; none on the main one. */
+const pageOf = (page: Page): string | null =>
+  page.kind === "groups"
+    ? page.id
+    : page.kind === "group"
+      ? pageOf(page.from)
+      : null
+
 type Page =
   | { kind: "main" }
   | { kind: "purposes" }
   | { kind: "purpose"; id: string }
   | { kind: "groups"; id: string }
+  | { kind: "scopes" }
+  /** A touch-first screen's page of a group's models, by its rail key. */
+  | { kind: "group"; key: string; from: Page }
 
 /**
  * Picks a conversation's model and how hard it thinks, from a trigger in
@@ -813,13 +1135,22 @@ type Page =
  * groups. Models, groups, steps and purposes are the app's data.
  */
 function ModelPicker({
-  groups: mainGroups,
+  groups: allMainGroups,
   pages = [],
   recent = [],
-  value,
+  value: valueProp,
   onValueChange,
-  effort,
+  effort: effortProp,
   onEffortChange,
+  scopes = [],
+  scope: scopeProp,
+  onScopeChange,
+  places = [],
+  place: placeProp,
+  onPlaceChange,
+  sectionOpen,
+  onSectionOpenChange,
+  triggerLead,
   purposes = [],
   onPurposeChange,
   onPurposeSettingChange,
@@ -853,9 +1184,43 @@ function ModelPicker({
 }: {
   /**
    * A single group lists its models directly under its name, with no
-   * recent models unless `groupLimit` cuts it short.
+   * recent models unless `groupLimit` cuts it short. With `scopes` or
+   * `places`, every group of every one: those of the chosen ones are
+   * listed, all of them searched.
    */
   groups: ModelGroup[]
+  /**
+   * Scopes the models are chosen in (who answers, say): a rail of their
+   * icons at the popup's start, a row opening a list of them on a
+   * touch-first screen. `scope` is the chosen one; `onScopeChange` says
+   * the reader chose another, or a search's model in another.
+   */
+  scopes?: ModelScope[]
+  scope?: string
+  onScopeChange?: (scope: string) => void
+  /**
+   * Places the requests go (a machine, an account): a row of them over
+   * the lists, pills on a touch-first screen. `place` is the chosen one;
+   * `onPlaceChange` says the reader chose another, or a search's model in
+   * another. The picker only says so: what each means is the app's.
+   */
+  places?: ModelPlace[]
+  place?: string
+  onPlaceChange?: (place: string) => void
+  /**
+   * Which of the rail's sections are open, by name; with
+   * `onSectionOpenChange`, its headings fold them: a folded section is
+   * one row, its name and how many groups, that opens it. Open unless
+   * said.
+   */
+  sectionOpen?: Record<string, boolean>
+  onSectionOpenChange?: (section: string, open: boolean) => void
+  /**
+   * The trigger's start, before the group's icon and the model's name,
+   * never cut short: e.g. who answers. Its `label` is said in the
+   * trigger's name, before the model's.
+   */
+  triggerLead?: { icon?: React.ReactNode; label?: string }
   /**
    * Further groups, each page's under a row of its own under the list,
    * opened with a back header (Escape goes back too): e.g. another
@@ -1004,6 +1369,33 @@ function ModelPicker({
   const mobile = useIsMobile() || touch
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen)
   const open = openProp ?? uncontrolledOpen
+  // On a touch-first screen's page, what the reader changes is held till
+  // Done, Cancel dropping it: the scope, the place, the model and its
+  // thinking. Elsewhere each change is said at once.
+  const [draft, setDraft] = React.useState<Draft | null>(null)
+  if (touch && open && draft === null)
+    setDraft({
+      value: valueProp,
+      effort: effortProp,
+      scope: scopeProp ?? scopes[0]?.id,
+      place: placeProp ?? places[0]?.id,
+    })
+  if ((!open || !touch) && draft !== null) setDraft(null)
+  // What the list shows chosen: the draft's while there is one.
+  const value = draft ? draft.value : valueProp
+  const effort = draft ? draft.effort : effortProp
+  const scope = draft ? draft.scope : (scopeProp ?? scopes[0]?.id)
+  const place = draft ? draft.place : (placeProp ?? places[0]?.id)
+  const shownScope = scopes.find((item) => item.id === scope)
+  const shownPlace = places.find((item) => item.id === place)
+  // With scopes or places, the groups of the chosen ones; all searched.
+  const scoped = scopes.length > 0 || places.length > 0
+  const inScope = (group: ModelGroup) =>
+    (scopes.length === 0 ||
+      group.scope === undefined ||
+      group.scope === scope) &&
+    (places.length === 0 || group.place === undefined || group.place === place)
+  const mainGroups = scoped ? allMainGroups.filter(inScope) : allMainGroups
   const [page, setPage] = React.useState<Page>({ kind: "main" })
   const [railChoice, setRailChoice] = React.useState<string | null>(null)
   const [query, setQuery] = React.useState("")
@@ -1019,13 +1411,15 @@ function ModelPicker({
   const [turned, setTurned] = React.useState(false)
 
   // The groups shown: the main page's, or a further page's.
+  const subPageId = pageOf(page)
   const subPage =
-    page.kind === "groups"
-      ? pages.find((item) => item.id === page.id)
-      : undefined
+    subPageId === null ? undefined : pages.find((item) => item.id === subPageId)
   const groups = subPage?.groups ?? mainGroups
-  // Refreshing, or a page's groups still coming.
-  const busy = loading || subPage?.loading === true
+  // Refreshing, or a page's or a place's groups still coming.
+  const busy =
+    loading ||
+    subPage?.loading === true ||
+    (!subPage && shownPlace?.loading === true)
   const single = groups.length === 1 ? groups[0] : undefined
   const singleModels =
     single?.models.slice(
@@ -1035,45 +1429,51 @@ function ModelPicker({
   const all = groups.flatMap((group) =>
     group.models.map((model) => ({ model, group }))
   )
-  // Every model, of every page: the chosen one may be on another.
-  const allGroups = [...mainGroups, ...pages.flatMap((item) => item.groups)]
+  // Every model, of every page, scope and place: the chosen one may be
+  // on another.
+  const allGroups = [...allMainGroups, ...pages.flatMap((item) => item.groups)]
   const everything = allGroups.flatMap((group) =>
     group.models.map((model) => ({ model, group }))
   )
   const byId = new Map(everything.map((entry) => [entry.model.id, entry]))
   const here = new Set(all.map((entry) => entry.model.id))
   // Few: one list to look down, nothing to search.
-  const flat = all.length <= searchFrom && !onCustomModel
+  const flat = all.length <= searchFrom && !onCustomModel && !scoped
   // The popup's width and first focus: its main page's.
   const mainSingle = mainGroups.length === 1
   const mainFlat =
     mainGroups.reduce((count, group) => count + group.models.length, 0) <=
-      searchFrom && !onCustomModel
+      searchFrom &&
+    !onCustomModel &&
+    !scoped
   const list = React.useRef<HTMLDivElement>(null)
+  // The model the list shows chosen (the draft's on a touch page), and
+  // the conversation's, which the trigger says.
   const selected = value === null ? undefined : byId.get(value)?.model
+  const chosen = valueProp === null ? undefined : byId.get(valueProp)?.model
   // The chosen model's group's mark, for the trigger: the first with it.
   const groupIcon =
-    value === null
+    valueProp === null
       ? undefined
       : allGroups.find((group) =>
-          group.models.some((model) => model.id === value)
+          group.models.some((model) => model.id === valueProp)
         )?.icon
   const selectedIcon = showGroupIcon ? groupIcon : undefined
   const selectedGroup =
-    showGroup && value !== null
+    showGroup && valueProp !== null
       ? allGroups.find((group) =>
-          group.models.some((model) => model.id === value)
+          group.models.some((model) => model.id === valueProp)
         )?.label
       : undefined
   // The chosen model gone from the list, or not usable now: kept, said.
   const gone =
-    value !== null &&
-    (selected === undefined
+    valueProp !== null &&
+    (chosen === undefined
       ? !loading
-      : selected.disabled === true || selected.disabledReason !== undefined)
-  const goneName = valueLabel ?? selected?.label ?? value ?? ""
-  const unsetChosen = value === null && unset !== undefined
-  const unavailable = (value === null && !unset) || gone
+      : chosen.disabled === true || chosen.disabledReason !== undefined)
+  const goneName = valueLabel ?? chosen?.label ?? valueProp ?? ""
+  const unsetChosen = valueProp === null && unset !== undefined
+  const unavailable = (valueProp === null && !unset) || gone
   const [pinSave, setPinSave] = React.useState<"saving" | "failed" | null>(null)
   const pin = (next: boolean) => {
     const result = onPinnedChange?.(next)
@@ -1087,7 +1487,10 @@ function ModelPicker({
   // A model's thinking: its steps, the conversation's step or else its
   // default, and a step chosen for the conversation that it does not
   // have, by its name in any model that has it.
-  const thinkingOf = (model: ModelOption | undefined) => {
+  const thinkingOf = (
+    model: ModelOption | undefined,
+    effort: string | null | undefined
+  ) => {
     const steps = model?.efforts ?? []
     const chosen = steps.find((step) => step.value === effort)
     const current =
@@ -1102,7 +1505,7 @@ function ModelPicker({
         : null
     return { steps, current, missing }
   }
-  const currentEffort = thinkingOf(selected).current
+  const currentEffort = thinkingOf(chosen, effortProp).current
   // The slider shows the thinking of the model the keyboard or the search
   // is on, to see what it has before choosing it; else the chosen one's.
   // A pointer passing over the rows does not change it.
@@ -1111,13 +1514,13 @@ function ModelPicker({
   const browsing = React.useRef(false)
   const sliderModel =
     (browsed === null ? undefined : byId.get(browsed)?.model) ?? selected
-  const slider = thinkingOf(sliderModel)
+  const slider = thinkingOf(sliderModel, effort)
   const efforts = slider.steps
   const thinking =
     efforts.length > 0 && slider.current !== undefined && !!onEffortChange
-  const shown = unsetChosen
+  const triggerText = unsetChosen
     ? unset.label
-    : value === null
+    : valueProp === null
       ? labels.unavailable
       : gone
         ? labels.unavailableValue(goneName)
@@ -1125,18 +1528,51 @@ function ModelPicker({
             // Its group, where the trigger shows it.
             selectedGroup,
             // Its route's tag, which the trigger shows, in its name too.
-            [selected?.label ?? valueLabel ?? value, selected?.badge]
+            [chosen?.label ?? valueLabel ?? valueProp, chosen?.badge]
               .filter(Boolean)
               .join(" "),
             showEffort ? currentEffort?.label : undefined,
           ]
             .filter(Boolean)
             .join(" · ")
+  // Its lead's words first, as the trigger shows them.
+  const shown = triggerLead?.label
+    ? `${triggerLead.label} ${triggerText}`
+    : triggerText
 
   const needle = query.trim().toLowerCase()
+  // A search's groups: with scopes or places, every one's.
+  const searchGroups = scoped && !subPage ? allMainGroups : groups
+  const searchSingle = searchGroups.length === 1
+  const searched = searchGroups.flatMap((group) =>
+    group.models.map((model) => ({ model, group }))
+  )
+  // A search's heading: where it is, then its group, "linux-box · Local
+  // · Claude": its scope too where it is not the shown one.
+  const searchHeading = (group: ModelGroup) => {
+    if (!scoped) return headingOf(group)
+    const where = [
+      group.scope !== undefined && group.scope !== scope
+        ? scopes.find((item) => item.id === group.scope)?.label
+        : undefined,
+      group.place === undefined
+        ? undefined
+        : places.find((item) => item.id === group.place)?.label,
+    ].filter(Boolean)
+    return where.length > 0 ? (
+      <span className="flex min-w-0 items-center gap-1">
+        <span className="min-w-0 truncate">
+          {[...where, fullName(group)].join(" · ")}
+        </span>
+        {group.labelEnd}
+      </span>
+    ) : (
+      headingOf(group)
+    )
+  }
   const matches = needle
-    ? all.filter(({ model, group }) =>
-        `${model.label} ${model.badge ?? ""} ${single ? "" : `${group.section ?? ""} ${group.label}`}`
+    ? searched.filter(({ model, group }) =>
+        `${model.label} ${model.badge ?? ""} ${searchSingle ? "" : `${group.section ?? ""} ${group.label}`}`
           .toLowerCase()
           .includes(needle)
       )
@@ -1168,43 +1604,61 @@ function ModelPicker({
       : []),
     ...groups.map((group) => ({ ...group, key: `group:${group.id}` })),
   ]
+  // The rail's sections: open unless the app says not; folded, one row.
+  const foldable = onSectionOpenChange !== undefined
+  const sectionIsOpen = (section: string) => sectionOpen?.[section] !== false
+  // The rail's runs of groups, each under its section's heading (if any).
+  const runs: {
+    section: string | undefined
+    icon: React.ReactNode
+    entries: typeof entries
+  }[] = []
+  for (const entry of entries) {
+    const last = runs.at(-1)
+    if (last && last.section === entry.section) last.entries.push(entry)
+    else
+      runs.push({
+        section: entry.section,
+        icon: entry.sectionIcon,
+        entries: [entry],
+      })
+  }
+  // The tabs shown: not a folded section's (but on a phone's tabs).
+  const railEntries = mobile
+    ? entries
+    : entries.filter(
+        (entry) => entry.section === undefined || sectionIsOpen(entry.section)
+      )
   const shownOf = (entry: (typeof entries)[number] | undefined) =>
     entry?.recent || groupLimit === undefined
       ? (entry?.models ?? [])
       : (entry?.models.slice(0, Math.max(0, groupLimit)) ?? [])
   const active =
-    entries.find((entry) => entry.key === railChoice) ??
-    entries.find(
+    railEntries.find((entry) => entry.key === railChoice) ??
+    railEntries.find(
       (entry) =>
         !entry.recent && entry.models.some((model) => model.id === value)
     ) ??
-    entries[0]
+    railEntries[0]
   const paneModels = shownOf(active)
-  // The shown group's header, measured: its height is the app's.
-  const [headerHeight, setHeaderHeight] = React.useState(0)
-  const measureHeader = React.useCallback((node: HTMLDivElement | null) => {
-    if (!node) return
-    const measure = () => setHeaderHeight(node.offsetHeight)
-    measure()
-    const sizes = new ResizeObserver(measure)
-    sizes.observe(node)
-    return () => {
-      sizes.disconnect()
-      setHeaderHeight(0)
-    }
-  }, [])
+  // The shown group's header, measured: its height is the app's; and
+  // the pane's foot (the field for an id, the thinking).
+  const [headerHeight, measureHeader] = useHeight()
+  const [footHeight, measureFoot] = useHeight()
   // The panes are as tall as the taller of the rail and the shown
   // group's list with its header, up to 80 spacing units (320px), the
   // rest scrolled to: no room kept for a longer group's. The rail: 32px
   // rows in 4px of padding, and 28px for each section's heading; a list:
   // 32px rows in 4px, 28px for how many more and 41px for a custom id's
   // field (40 and its hairline).
-  const sectionHeadings = entries.filter(
-    (entry, index) =>
-      entry.section !== undefined &&
-      entry.section !== entries[index - 1]?.section
+  // Each section's heading 28px, and 9px (a rule and room) after the
+  // first run.
+  const sectionHeadings = runs.filter((run) => run.section !== undefined).length
+  const separated = runs.filter(
+    (run, index) => index > 0 && run.section !== undefined
   ).length
-  const railUnits = 2 + 8 * entries.length + 7 * sectionHeadings
+  const railUnits =
+    2 + 8 * railEntries.length + 7 * sectionHeadings + 2 * separated
   const paneSections = active?.recent
     ? 0
     : sectionsOf(paneModels).filter((run) => run.section !== undefined).length
@@ -1212,9 +1666,8 @@ function ModelPicker({
     2 +
     8 * Math.max(1, paneModels.length) +
     7 * paneSections +
-    (customInput && !single ? 10 : 0) +
     ((active?.models.length ?? 0) > paneModels.length ? 7 : 0)
-  const paneHeight = `min(calc(var(--spacing) * 80), max(calc(var(--spacing) * ${railUnits}), calc(var(--spacing) * ${listUnits} + ${headerHeight + (customInput && !single ? 1 : 0)}px)))`
+  const paneHeight = `min(calc(var(--spacing) * 80), max(calc(var(--spacing) * ${railUnits} + ${separated}px), calc(var(--spacing) * ${listUnits} + ${headerHeight + footHeight}px)))`
   const panelId = `${railId}-panel`
   const tabId = (key: string) => `${railId}-tab-${key}`
   // Its content changes at once, and over its trigger its bottom stays:
@@ -1259,7 +1712,7 @@ function ModelPicker({
     if (next && flat && value !== null) setHighlight(`model:${value}`)
     else if (next && flat && unset) setHighlight("unset")
     if (!next) {
-      if (page.kind === "groups") onPageChange?.(null)
+      if (pageOf(page) !== null) onPageChange?.(null)
       setPage({ kind: "main" })
       setTurned(false)
       setRailChoice(null)
@@ -1277,7 +1730,7 @@ function ModelPicker({
   const go = (next: Page) => {
     keepBottom(() => {
       // Into or out of a page of groups: its own rail and search.
-      if (next.kind === "groups" || page.kind === "groups") {
+      if (pageOf(next) !== pageOf(page)) {
         setRailChoice(null)
         setQuery("")
         setHighlight("")
@@ -1286,8 +1739,7 @@ function ModelPicker({
       setPage(next)
       setTurned(true)
     })
-    if (next.kind === "groups") onPageChange?.(next.id)
-    else if (page.kind === "groups") onPageChange?.(null)
+    if (pageOf(next) !== pageOf(page)) onPageChange?.(pageOf(next))
     const root = pageRef.current
     const target =
       root?.querySelector<HTMLElement>(
@@ -1303,15 +1755,102 @@ function ModelPicker({
 
   const back = () => {
     if (page.kind === "purpose") go({ kind: "purposes" })
+    else if (page.kind === "group") go(page.from)
     else go({ kind: "main" })
   }
+  // A group's own page, on a touch-first screen: its models, the field
+  // for an id and the thinking.
+  const openGroup = (key: string) => {
+    go({ kind: "group", key, from: page })
+    setRailChoice(key)
+  }
 
+  // The scope and the place of a model's group, where they are not the
+  // shown ones: a search's model in another goes there too.
+  const movesFor = (id: string): Partial<Draft> => {
+    const group = allMainGroups.find((item) =>
+      item.models.some((model) => model.id === id)
+    )
+    return {
+      ...(scopes.length > 0 &&
+      group?.scope !== undefined &&
+      group.scope !== scope
+        ? { scope: group.scope }
+        : {}),
+      ...(places.length > 0 &&
+      group?.place !== undefined &&
+      group.place !== place
+        ? { place: group.place }
+        : {}),
+    }
+  }
+  // Another scope or place shown: its own groups, from its first.
+  const showOther = () => {
+    setRailChoice(null)
+    setHighlight("")
+    setBrowsed(null)
+  }
+  const chooseScope = (id: string) => {
+    if (id === scope) return
+    if (draft) setDraft({ ...draft, scope: id })
+    else onScopeChange?.(id)
+    showOther()
+  }
+  const choosePlace = (id: string) => {
+    if (id === place) return
+    if (draft) setDraft({ ...draft, place: id })
+    else onPlaceChange?.(id)
+    showOther()
+  }
+  const chooseEffort = (next: string) => {
+    if (draft) setDraft({ ...draft, effort: next })
+    else onEffortChange?.(next)
+  }
+  // On a touch page, held (its tick moves); else said, and closed.
   const choose = (id: string) => {
+    const moves = movesFor(id)
+    if (draft) {
+      setDraft({ ...draft, ...moves, value: id })
+      if (moves.scope !== undefined || moves.place !== undefined) showOther()
+      return
+    }
+    if (moves.scope !== undefined) onScopeChange?.(moves.scope)
+    if (moves.place !== undefined) onPlaceChange?.(moves.place)
     onValueChange(id)
     setOpen(false)
   }
   const chooseUnset = () => {
+    if (draft) {
+      setDraft({ ...draft, value: null })
+      return
+    }
     unset?.onSelect()
+    setOpen(false)
+  }
+  // Done: what was changed on the touch page, said; then closed.
+  const commit = ({ model = true }: { model?: boolean } = {}) => {
+    if (draft) {
+      if (
+        draft.scope !== undefined &&
+        draft.scope !== (scopeProp ?? scopes[0]?.id)
+      )
+        onScopeChange?.(draft.scope)
+      if (
+        draft.place !== undefined &&
+        draft.place !== (placeProp ?? places[0]?.id)
+      )
+        onPlaceChange?.(draft.place)
+      if (model && draft.value !== valueProp) {
+        if (draft.value === null) unset?.onSelect()
+        else onValueChange(draft.value)
+      }
+      if (
+        draft.effort !== undefined &&
+        draft.effort !== null &&
+        draft.effort !== effortProp
+      )
+        onEffortChange?.(draft.effort)
+    }
     setOpen(false)
   }
   // The unset row, while not searching or as the search finds it.
@@ -1341,7 +1880,7 @@ function ModelPicker({
       ? efforts[by > 0 ? 1 : 0]
       : efforts[Math.min(efforts.length - 1, Math.max(0, at + by))]
     if (!next || next === current) return
-    onEffortChange?.(next.value)
+    chooseEffort(next.value)
     setSaid(`${labels.effort}: ${next.label}`)
   }
 
@@ -1354,6 +1893,8 @@ function ModelPicker({
     return {
       ...(group === undefined ? {} : { group }),
       ...(subPage ? { page: subPage.id } : {}),
+      ...(place === undefined ? {} : { place }),
+      ...(scope === undefined ? {} : { scope }),
     }
   }
 
@@ -1362,16 +1903,22 @@ function ModelPicker({
   const submitTyped = () => {
     const id = typed.trim()
     if (!id || !onCustomModel) return
-    onCustomModel(id, customPlace(false))
-    setOpen(false)
+    // On a touch page, as Done with this id for the model.
+    const at = customPlace(false)
+    commit({ model: false })
+    onCustomModel(id, at)
   }
   const customField = customInput && onCustomModel && (
     <form
       data-slot="model-picker-custom-input"
       className={cn(
-        "border-t bg-popover p-1",
+        // On a group's own page, inset as its cards; elsewhere a row
+        // under the list's hairline.
+        page.kind === "group" ? "px-4" : "border-t bg-popover p-1",
         // Kept in view at the pane's bottom as its list scrolls.
-        ((!single && !mobile) || touch) && "sticky bottom-0"
+        page.kind !== "group" &&
+          ((!single && !mobile) || touch) &&
+          "sticky bottom-0"
       )}
       onSubmit={(event) => {
         event.preventDefault()
@@ -1405,6 +1952,31 @@ function ModelPicker({
     </form>
   )
 
+  // The thinking: under the list, or last in the pane beside the rail.
+  const paneThinking = !single && !mobile && !flat
+  // On a touch-first screen with groups, on a group's own page.
+  const groupThinking = touch && !single && !flat
+  const thinkingElsewhere = paneThinking || groupThinking
+  const effortSlider = thinking && slider.current && (
+    <EffortSlider
+      // Another model's steps: a slider of its own.
+      key={sliderModel?.id}
+      efforts={efforts}
+      value={slider.current.value}
+      defaultValue={sliderModel?.defaultEffort}
+      onValueChange={chooseEffort}
+      label={labels.effort}
+      toggle={sliderModel?.effortToggle ?? false}
+      note={labels.effortNote}
+      warning={slider.missing ? labels.effortMissing(slider.missing) : null}
+      formatDefault={labels.effortDefault}
+      formatReset={labels.effortReset}
+      steps={touch}
+      // Its label on the rows' text, at 16px.
+      className="px-4"
+    />
+  )
+
   const purpose =
     page.kind === "purpose"
       ? purposes.find((item) => item.id === page.id)
@@ -1420,170 +1992,422 @@ function ModelPicker({
     setOpen(next)
   }
 
-  const body = (
-    <>
-      {/* Each page as high as its content, every one as wide: over its
-          trigger, the popup keeps its bottom edge and the trigger's
-          side, and only its top moves as its content turns. */}
-      <div
-        ref={pageRef}
-        key={
-          page.kind === "purpose" || page.kind === "groups"
-            ? `${page.kind}-${page.id}`
-            : page.kind
-        }
-        className={turned ? "animate-in motion-fade fade-in-0" : undefined}
-      >
-        {page.kind === "main" && header !== undefined && header !== null && (
-          <div data-slot="model-picker-header" className="border-b">
-            {header}
-          </div>
+  // The scopes, at the popup's start beside the main page; a row that
+  // opens a list of them on a phone or a touch-first screen.
+  const scopeRail = scopes.length > 0 && !mobile && page.kind === "main" && (
+    <ScopeRail
+      scopes={scopes}
+      value={scope}
+      onValueChange={chooseScope}
+      label={labels.scope}
+    />
+  )
+  const scopeRow = scopes.length > 0 && mobile && page.kind === "main" && (
+    <button
+      type="button"
+      data-slot="model-picker-scope"
+      onClick={() => go({ kind: "scopes" })}
+      className={cn(composerSelectRow, "pointer-coarse:min-h-11")}
+    >
+      <span className="shrink-0 text-muted-foreground">{labels.scope}</span>
+      <span className="ms-auto flex min-w-0 items-center gap-2">
+        {shownScope?.icon}
+        <span className="min-w-0 truncate">{shownScope?.label}</span>
+      </span>
+      <HugeiconsIcon
+        icon={ArrowRight01Icon}
+        strokeWidth={2}
+        className="text-muted-foreground rtl:-scale-x-100"
+      />
+    </button>
+  )
+  const placeRow = places.length > 0 && page.kind === "main" && (
+    <PlaceRow
+      places={places}
+      value={place}
+      onValueChange={choosePlace}
+      label={labels.places}
+      pills={mobile}
+    />
+  )
+
+  // A page's header: a back arrow and its title; on a touch-first
+  // screen the page's own nav bar says them.
+  const pageHeaderOf = (title: string) =>
+    touch ? null : <PageHeader title={title} back={labels.back} onBack={back} />
+
+  // A touch-first screen's page of a group, by its key.
+  const groupEntry =
+    page.kind === "group"
+      ? entries.find((entry) => entry.key === page.key)
+      : undefined
+  // Its nav bar: Cancel (Back on a further page), its title, and Done,
+  // which says what was changed.
+  const touchTitle =
+    page.kind === "group"
+      ? (groupEntry?.label ?? labels.title)
+      : page.kind === "scopes"
+        ? labels.scope
+        : page.kind === "purposes"
+          ? labels.purposes
+          : page.kind === "purpose"
+            ? (purposes.find((item) => item.id === page.id)?.label ??
+              labels.title)
+            : (subPage?.label ?? labels.title)
+  const touchHeader = touch && (
+    <CoverPageHeader data-slot="model-picker-nav">
+      <CoverPageAction start>
+        {page.kind === "main" ? (
+          <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+            {labels.cancel}
+          </Button>
+        ) : (
+          <Button variant="ghost" size="sm" onClick={back}>
+            <HugeiconsIcon
+              icon={ArrowLeft01Icon}
+              strokeWidth={2}
+              className="rtl:-scale-x-100"
+            />
+            {labels.back}
+          </Button>
         )}
-        {page.kind === "main" && gone && (
-          <p
-            data-slot="model-picker-gone"
-            // A line of the list's look, over it, its mark a warning's.
-            className="mx-2 mt-1 flex items-start gap-2 px-2 py-1 text-2sm text-muted-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0"
+      </CoverPageAction>
+      <CoverPageTitle>{touchTitle}</CoverPageTitle>
+      <CoverPageAction>
+        <Button size="sm" onClick={() => commit()}>
+          {labels.done}
+        </Button>
+      </CoverPageAction>
+    </CoverPageHeader>
+  )
+
+  // A touch-first screen's groups: each section's in a card, a row a
+  // group (its name, the app's words at its end and the chosen model's
+  // name where it holds it, a chevron) opening its own page.
+  const touchGroups = (
+    <div data-slot="model-picker-groups" className="flex flex-col gap-4 py-3">
+      {runs.map((run, index) => {
+        const open = run.section === undefined || sectionIsOpen(run.section)
+        return (
+          <div
+            key={run.section ?? `run-${index}`}
+            role="group"
+            aria-label={run.section ?? labels.groups}
+            className="flex flex-col gap-1"
           >
-            <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
-            {labels.valueGone(goneName)}
-          </p>
-        )}
-        {subPage && (
-          <PageHeader title={subPage.label} back={labels.back} onBack={back} />
-        )}
-        {(page.kind === "main" || subPage) && (
-          <div className="relative">
-            <SearchEnd>
-              {flat ? null : needle ? (
-                labels.count(matches.length, all.length)
-              ) : shortcut && !mobile ? (
-                <Kbd className="h-4 min-w-0 bg-transparent px-1 text-2xs text-subtle-foreground ring-1 ring-border ring-inset">
-                  {shortcut}
-                </Kbd>
-              ) : null}
-            </SearchEnd>
-            <Command
-              label={flat ? labels.title : labels.search}
-              shouldFilter={false}
-              className={cn(
-                searchLook,
-                // On a page, the search stays as the page scrolls.
-                touch &&
-                  "overflow-visible [&_[data-slot=command-input-wrapper]]:sticky [&_[data-slot=command-input-wrapper]]:top-0 [&_[data-slot=command-input-wrapper]]:z-10 [&_[data-slot=command-input-wrapper]]:bg-popover"
-              )}
-              // Controlled, for cmdk to say when the highlight moves.
-              value={highlight}
-              onValueChange={(next) => {
-                setHighlight(next)
-                // A recent row's value differs from its row in a single
-                // group's list, for cmdk to tell the two apart.
-                const id = next.startsWith("model:")
-                  ? next.slice("model:".length)
-                  : next.startsWith("recent:")
-                    ? next.slice("recent:".length)
-                    : null
-                setBrowsed(browsing.current ? id : null)
-              }}
-              onPointerMoveCapture={() => {
-                browsing.current = false
-              }}
-              onKeyDown={(event) => {
-                // The keys move the highlight, or type a search.
-                browsing.current = true
-                if (event.key !== "ArrowRight" && event.key !== "ArrowLeft")
-                  return
-                if (!single && !flat) {
-                  const rtl =
-                    getComputedStyle(event.currentTarget).direction === "rtl"
-                  if (
-                    !mobile &&
-                    !query &&
-                    event.target === search.current &&
-                    event.key === (rtl ? "ArrowRight" : "ArrowLeft")
-                  ) {
-                    event.preventDefault()
-                    rail.current
-                      ?.querySelector<HTMLElement>('[tabindex="0"]')
-                      ?.focus()
-                  }
-                  return
-                }
-                // Typed, the arrows move the caret.
-                if (query || !thinking) return
-                event.preventDefault()
-                stepEffort(event.key === "ArrowRight" ? 1 : -1)
-              }}
-            >
-              {flat && all.length === 0 && !busy && !error ? (
-                // No models at all: no list, as cmdk's empty state.
-                <p
-                  data-slot="model-picker-none"
-                  className="py-6 text-center text-sm"
-                >
-                  {labels.none}
-                </p>
-              ) : flat ? (
-                // Focus on the list itself, its highlight its active
-                // descendant; the keys move it, Enter chooses.
-                <CommandList
-                  ref={list}
-                  tabIndex={0}
-                  label={labels.title}
-                  className="max-h-80 outline-none"
-                >
-                  {unsetItem}
-                  {groups.map(
-                    (group) =>
-                      group.models.length > 0 && (
-                        <GroupModels
-                          key={group.id}
-                          group={group}
-                          models={group.models}
-                          heading={single ? undefined : headingOf(group)}
-                          header={<GroupHeader group={group} />}
-                          value={value}
-                          onSelect={choose}
-                        />
-                      )
+            {run.section !== undefined &&
+              (foldable ? (
+                <button
+                  type="button"
+                  data-slot="model-picker-section"
+                  aria-expanded={open}
+                  onClick={() => onSectionOpenChange?.(run.section!, !open)}
+                  className={cn(
+                    sectionRow,
+                    "mx-4 h-8 cursor-pointer rounded-md px-1 text-2sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                   )}
-                </CommandList>
-              ) : (
-                <>
-                  <CommandInput
-                    ref={search}
-                    value={query}
-                    onValueChange={setQuery}
-                    placeholder={labels.search}
-                    aria-label={labels.search}
+                >
+                  {run.icon}
+                  <span className="min-w-0 flex-1 truncate text-start">
+                    {run.section}
+                  </span>
+                  {!open && (
+                    // How many, its words said: the name keeps the room.
+                    <span className="shrink-0 font-normal text-subtle-foreground tabular-nums">
+                      <span aria-hidden="true">{run.entries.length}</span>
+                      <span className="sr-only">
+                        {labels.sectionGroups(run.entries.length)}
+                      </span>
+                    </span>
+                  )}
+                  <HugeiconsIcon
+                    icon={open ? ArrowDown01Icon : ArrowRight01Icon}
+                    strokeWidth={2}
+                    className="text-muted-foreground rtl:-scale-x-100"
                   />
-                  {!single && unsetShown && (
-                    // Over the rail and the list, outside the groups.
-                    <div
-                      data-slot="model-picker-unset"
-                      className="border-b p-1"
-                    >
+                </button>
+              ) : (
+                <div
+                  aria-hidden="true"
+                  data-slot="model-picker-section"
+                  className={cn(sectionRow, "mx-4 h-8 px-1 text-2sm")}
+                >
+                  {run.icon}
+                  <span className="min-w-0 truncate">{run.section}</span>
+                </div>
+              ))}
+            {open && (
+              <ul className="mx-4 divide-y overflow-hidden rounded-xl border">
+                {run.entries.map((entry) => {
+                  const holds = entry.recent
+                    ? undefined
+                    : entry.models.find((model) => model.id === value)
+                  const end = [
+                    entry.labelEnd !== undefined && entry.labelEnd !== null
+                      ? entry.labelEnd
+                      : null,
+                    holds ? holds.label : null,
+                  ].filter((part) => part !== null)
+                  return (
+                    <li key={entry.key}>
                       <button
                         type="button"
-                        aria-pressed={value === null}
-                        onClick={chooseUnset}
-                        className={cn(
-                          composerSelectRow,
-                          "aria-pressed:font-medium pointer-coarse:min-h-11"
-                        )}
+                        data-slot="model-picker-group-row"
+                        onClick={() => openGroup(entry.key)}
+                        className="flex min-h-11 w-full cursor-pointer items-center gap-3 px-3 text-start text-sm outline-none focus-visible:bg-muted active:bg-muted [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
                       >
-                        <span className="min-w-0 truncate">{unset.label}</span>
-                        <Detail>{unset.detail}</Detail>
-                        {value === null && (
-                          <HugeiconsIcon
-                            icon={Tick02Icon}
-                            strokeWidth={2}
-                            className="ms-auto"
-                          />
-                        )}
+                        {entry.icon}
+                        <span className="min-w-0 shrink-0 truncate">
+                          {entry.label}
+                        </span>
+                        <span
+                          data-slot="model-picker-group-row-end"
+                          className="ms-auto flex min-w-0 items-center gap-1 text-2sm text-muted-foreground"
+                        >
+                          {end.map((part, at) => (
+                            <React.Fragment key={at}>
+                              {at > 0 && <span aria-hidden="true">·</span>}
+                              <span className="min-w-0 truncate">{part}</span>
+                            </React.Fragment>
+                          ))}
+                        </span>
+                        <HugeiconsIcon
+                          icon={ArrowRight01Icon}
+                          strokeWidth={2}
+                          className="text-muted-foreground rtl:-scale-x-100"
+                        />
                       </button>
-                    </div>
-                  )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+
+  // A group's own page: the app's line under its title, its header as a
+  // card, its models (the chosen one ticked), the field for an id, and
+  // the thinking last.
+  const groupPage = groupEntry && (
+    <div
+      data-slot="model-picker-group-page"
+      className="flex flex-col gap-3 pt-3 pb-4"
+    >
+      {groupEntry.subtitle !== undefined && groupEntry.subtitle !== null && (
+        <p
+          data-slot="model-picker-group-subtitle"
+          className="px-4 text-2sm text-muted-foreground"
+        >
+          {groupEntry.subtitle}
+        </p>
+      )}
+      {groupEntry.header !== undefined && groupEntry.header !== null && (
+        <div
+          data-slot="model-picker-group-header"
+          className="mx-4 rounded-xl border p-3"
+        >
+          {groupEntry.header}
+        </div>
+      )}
+      <Command
+        label={groupEntry.label}
+        shouldFilter={false}
+        className={cn(searchLook, "overflow-visible")}
+        value={highlight}
+        onValueChange={setHighlight}
+      >
+        <CommandList label={groupEntry.label} className="max-h-none">
+          {groupEntry.recent ? (
+            <CommandGroup>
+              {groupEntry.models.map((model) => (
+                <CommandItem
+                  key={model.id}
+                  value={`recent:${model.id}`}
+                  disabled={model.disabled ?? false}
+                  data-checked={model.id === value}
+                  onSelect={() => choose(model.id)}
+                  className="pointer-coarse:min-h-11"
+                >
+                  <ModelLabel model={model} />
+                  <Detail>{model.detail}</Detail>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          ) : (
+            <GroupModels
+              group={groupEntry}
+              models={groupEntry.models}
+              value={value}
+              onSelect={choose}
+            />
+          )}
+        </CommandList>
+      </Command>
+      {!groupEntry.recent && customField}
+      {thinking && effortSlider}
+    </div>
+  )
+
+  // The main page (or a page of groups): its search, places and lists.
+  const mainPart = (
+    <>
+      {page.kind === "main" && header !== undefined && header !== null && (
+        <div data-slot="model-picker-header" className="border-b">
+          {header}
+        </div>
+      )}
+      {page.kind === "main" && gone && (
+        <p
+          data-slot="model-picker-gone"
+          // A line of the list's look, over it, its mark a warning's.
+          className="mx-2 mt-1 flex items-start gap-2 px-2 py-1 text-2sm text-muted-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0"
+        >
+          <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
+          {labels.valueGone(goneName)}
+        </p>
+      )}
+      {subPage && pageHeaderOf(subPage.label)}
+      {scopeRow && <div className="border-b p-1">{scopeRow}</div>}
+      {(page.kind === "main" || page.kind === "groups") && (
+        <div className="relative">
+          <SearchEnd>
+            {flat ? null : needle ? (
+              labels.count(matches.length, searched.length)
+            ) : shortcut && !mobile ? (
+              <Kbd className="h-4 min-w-0 bg-transparent px-1 text-2xs text-subtle-foreground ring-1 ring-border ring-inset">
+                {shortcut}
+              </Kbd>
+            ) : null}
+          </SearchEnd>
+          <Command
+            label={flat ? labels.title : labels.search}
+            shouldFilter={false}
+            className={cn(
+              searchLook,
+              // On a page, the search stays as the page scrolls.
+              touch &&
+                "overflow-visible [&_[data-slot=command-input-wrapper]]:sticky [&_[data-slot=command-input-wrapper]]:top-0 [&_[data-slot=command-input-wrapper]]:z-10 [&_[data-slot=command-input-wrapper]]:bg-popover"
+            )}
+            // Controlled, for cmdk to say when the highlight moves.
+            value={highlight}
+            onValueChange={(next) => {
+              setHighlight(next)
+              // A recent row's value differs from its row in a single
+              // group's list, for cmdk to tell the two apart.
+              const id = next.startsWith("model:")
+                ? next.slice("model:".length)
+                : next.startsWith("recent:")
+                  ? next.slice("recent:".length)
+                  : null
+              setBrowsed(browsing.current ? id : null)
+            }}
+            onPointerMoveCapture={() => {
+              browsing.current = false
+            }}
+            onKeyDown={(event) => {
+              // The keys move the highlight, or type a search.
+              browsing.current = true
+              if (event.key !== "ArrowRight" && event.key !== "ArrowLeft")
+                return
+              if (!single && !flat) {
+                const rtl =
+                  getComputedStyle(event.currentTarget).direction === "rtl"
+                if (
+                  !mobile &&
+                  !query &&
+                  event.target === search.current &&
+                  event.key === (rtl ? "ArrowRight" : "ArrowLeft")
+                ) {
+                  event.preventDefault()
+                  rail.current
+                    ?.querySelector<HTMLElement>('[tabindex="0"]')
+                    ?.focus()
+                }
+                return
+              }
+              // Typed, the arrows move the caret.
+              if (query || !thinking) return
+              event.preventDefault()
+              stepEffort(event.key === "ArrowRight" ? 1 : -1)
+            }}
+          >
+            {flat && all.length === 0 && !busy && !error ? (
+              // No models at all: no list, as cmdk's empty state.
+              <p
+                data-slot="model-picker-none"
+                className="py-6 text-center text-sm"
+              >
+                {labels.none}
+              </p>
+            ) : flat ? (
+              // Focus on the list itself, its highlight its active
+              // descendant; the keys move it, Enter chooses.
+              <CommandList
+                ref={list}
+                tabIndex={0}
+                label={labels.title}
+                className="max-h-80 outline-none"
+              >
+                {unsetItem}
+                {groups.map(
+                  (group) =>
+                    group.models.length > 0 && (
+                      <GroupModels
+                        key={group.id}
+                        group={group}
+                        models={group.models}
+                        heading={single ? undefined : headingOf(group)}
+                        header={<GroupHeader group={group} />}
+                        value={value}
+                        onSelect={choose}
+                      />
+                    )
+                )}
+              </CommandList>
+            ) : (
+              <>
+                <CommandInput
+                  ref={search}
+                  value={query}
+                  onValueChange={setQuery}
+                  placeholder={labels.search}
+                  aria-label={labels.search}
+                />
+                {placeRow}
+                {!single && unsetShown && (
+                  // Over the rail and the list, outside the groups.
+                  <div data-slot="model-picker-unset" className="border-b p-1">
+                    <button
+                      type="button"
+                      aria-pressed={value === null}
+                      onClick={chooseUnset}
+                      className={cn(
+                        composerSelectRow,
+                        "aria-pressed:font-medium pointer-coarse:min-h-11"
+                      )}
+                    >
+                      <span className="min-w-0 truncate">{unset.label}</span>
+                      <Detail>{unset.detail}</Detail>
+                      {value === null && (
+                        <HugeiconsIcon
+                          icon={Tick02Icon}
+                          strokeWidth={2}
+                          className="ms-auto"
+                        />
+                      )}
+                    </button>
+                  </div>
+                )}
+                {touch && !single && !needle ? (
+                  <>
+                    {touchGroups}
+                    {/* What the search controls, while it lists none. */}
+                    <CommandList label={labels.title} hidden />
+                  </>
+                ) : (
                   <div
                     data-slot={single ? undefined : "model-picker-panes"}
                     // No empty panes while a page's groups are coming.
@@ -1595,49 +2419,62 @@ function ModelPicker({
                   >
                     {!single &&
                       (mobile ? (
-                        <Tabs
-                          value={needle ? "" : active?.key}
-                          onValueChange={(id) => {
-                            if (typeof id === "string") activate(id)
-                          }}
-                        >
-                          <div className="overflow-x-auto px-2 py-1">
-                            <TabsList
-                              aria-label={labels.groups}
-                              className="w-max"
-                            >
-                              {entries.map((entry) => (
-                                <TabsTrigger
-                                  key={entry.key}
-                                  value={entry.key}
-                                  id={tabId(entry.key)}
-                                  aria-controls={panelId}
-                                >
-                                  {entry.icon}
-                                  {entry.section !== undefined && (
-                                    <span className="text-subtle-foreground">
-                                      {entry.section} ·
-                                    </span>
-                                  )}
-                                  {entry.label}
-                                  {entry.labelEnd}
-                                </TabsTrigger>
-                              ))}
-                            </TabsList>
-                          </div>
-                        </Tabs>
+                        !touch && (
+                          <Tabs
+                            value={needle ? "" : active?.key}
+                            onValueChange={(id) => {
+                              if (typeof id === "string") activate(id)
+                            }}
+                          >
+                            <div className="overflow-x-auto px-2 py-1">
+                              <TabsList
+                                aria-label={labels.groups}
+                                className="w-max"
+                              >
+                                {entries.map((entry) => (
+                                  <TabsTrigger
+                                    key={entry.key}
+                                    value={entry.key}
+                                    id={tabId(entry.key)}
+                                    aria-controls={panelId}
+                                  >
+                                    {entry.icon}
+                                    {entry.section !== undefined && (
+                                      <span className="text-subtle-foreground">
+                                        {entry.section} ·
+                                      </span>
+                                    )}
+                                    {entry.label}
+                                    {entry.labelEnd}
+                                  </TabsTrigger>
+                                ))}
+                              </TabsList>
+                            </div>
+                          </Tabs>
+                        )
                       ) : (
                         <div
                           ref={rail}
-                          role="tablist"
-                          aria-orientation="vertical"
-                          aria-label={labels.groups}
+                          {...(foldable
+                            ? { role: "group", "aria-label": labels.groups }
+                            : {
+                                role: "tablist",
+                                "aria-orientation": "vertical" as const,
+                                "aria-label": labels.groups,
+                              })}
+                          data-slot="model-picker-rail"
                           className="min-h-0 w-36 shrink-0 overflow-y-auto overscroll-contain border-e p-1"
                           onKeyDown={(event) => {
+                            // Its own keys on a section's fold.
+                            if (
+                              (event.target as HTMLElement).dataset.slot ===
+                              "model-picker-section"
+                            )
+                              return
                             const rtl =
                               getComputedStyle(event.currentTarget)
                                 .direction === "rtl"
-                            const at = entries.findIndex(
+                            const at = railEntries.findIndex(
                               (entry) =>
                                 tabId(entry.key) === document.activeElement?.id
                             )
@@ -1655,16 +2492,16 @@ function ModelPicker({
                                 event.key === "Home"
                                   ? 0
                                   : event.key === "End"
-                                    ? entries.length - 1
+                                    ? railEntries.length - 1
                                     : Math.max(
                                         0,
                                         Math.min(
-                                          entries.length - 1,
+                                          railEntries.length - 1,
                                           at +
                                             (event.key === "ArrowDown" ? 1 : -1)
                                         )
                                       )
-                              const entry = entries[to]
+                              const entry = railEntries[to]
                               if (entry) {
                                 activate(entry.key)
                                 document
@@ -1694,31 +2531,12 @@ function ModelPicker({
                             }
                           }}
                         >
-                          {entries.map((entry, index) => (
-                            <React.Fragment key={entry.key}>
-                              {entry.section !== undefined &&
-                                entry.section !==
-                                  entries[index - 1]?.section && (
-                                  // Its section's name over its groups,
-                                  // faint; said in each tab's name.
-                                  <div
-                                    aria-hidden="true"
-                                    data-slot="model-picker-section"
-                                    className="flex h-7 items-center gap-1 px-2 pt-3 text-xs text-subtle-foreground [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5"
-                                    title={entry.section}
-                                  >
-                                    {entry.sectionIcon}
-                                    <span className="min-w-0 truncate">
-                                      {entry.section}
-                                    </span>
-                                  </div>
-                                )}
+                          {runs.map((run, index) => {
+                            const tabs = run.entries.map((entry) => (
                               <button
+                                key={entry.key}
                                 type="button"
                                 role="tab"
-                                {...(entry.section !== undefined
-                                  ? { "aria-label": fullName(entry) }
-                                  : {})}
                                 id={tabId(entry.key)}
                                 aria-controls={panelId}
                                 aria-selected={
@@ -1736,18 +2554,120 @@ function ModelPicker({
                                   className="min-w-0 flex-1 truncate"
                                   title={entry.label}
                                 >
+                                  {entry.section !== undefined && (
+                                    // Said in its name, as its heading
+                                    // over it is not.
+                                    <span className="sr-only">
+                                      {`${entry.section} · `}
+                                    </span>
+                                  )}
                                   {entry.label}
                                 </span>
                                 {entry.labelEnd}
                               </button>
-                            </React.Fragment>
-                          ))}
+                            ))
+                            const open =
+                              run.section === undefined ||
+                              sectionIsOpen(run.section)
+                            return (
+                              <div
+                                key={run.section ?? `run-${index}`}
+                                // Set apart from the one before: a rule
+                                // and room.
+                                className={
+                                  index > 0 && run.section !== undefined
+                                    ? "mt-1 border-t pt-1"
+                                    : undefined
+                                }
+                                {...(foldable ? {} : { role: "none" })}
+                              >
+                                {run.section !== undefined &&
+                                  (foldable ? (
+                                    <button
+                                      type="button"
+                                      data-slot="model-picker-section"
+                                      aria-expanded={open}
+                                      onClick={() =>
+                                        onSectionOpenChange?.(
+                                          run.section!,
+                                          !open
+                                        )
+                                      }
+                                      className={cn(
+                                        sectionRow,
+                                        "group/section w-full cursor-pointer rounded-md hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                                      )}
+                                    >
+                                      {run.icon}
+                                      <span className="min-w-0 flex-1 truncate text-start">
+                                        {run.section}
+                                      </span>
+                                      {!open && (
+                                        // How many, its words said: the name keeps the room.
+                                        <span className="shrink-0 font-normal text-subtle-foreground tabular-nums">
+                                          <span aria-hidden="true">
+                                            {run.entries.length}
+                                          </span>
+                                          <span className="sr-only">
+                                            {labels.sectionGroups(
+                                              run.entries.length
+                                            )}
+                                          </span>
+                                        </span>
+                                      )}
+                                      <HugeiconsIcon
+                                        icon={
+                                          open
+                                            ? ArrowDown01Icon
+                                            : ArrowRight01Icon
+                                        }
+                                        strokeWidth={2}
+                                        // Open, on hover or focus only: the name has the room.
+                                        className={cn(
+                                          "text-muted-foreground rtl:-scale-x-100",
+                                          open &&
+                                            "hidden group-hover/section:block group-focus-visible/section:block"
+                                        )}
+                                      />
+                                    </button>
+                                  ) : (
+                                    // Its name over its groups; said in
+                                    // each tab's name.
+                                    <div
+                                      aria-hidden="true"
+                                      data-slot="model-picker-section"
+                                      className={sectionRow}
+                                      title={run.section}
+                                    >
+                                      {run.icon}
+                                      <span className="min-w-0 truncate">
+                                        {run.section}
+                                      </span>
+                                    </div>
+                                  ))}
+                                {foldable
+                                  ? open && (
+                                      <div
+                                        role="tablist"
+                                        aria-orientation="vertical"
+                                        aria-label={
+                                          run.section ?? labels.groups
+                                        }
+                                      >
+                                        {tabs}
+                                      </div>
+                                    )
+                                  : tabs}
+                              </div>
+                            )
+                          })}
                         </div>
                       ))}
                     <div
                       className={
                         !single
-                          ? "min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
+                          ? // A column, its foot at its bottom however tall.
+                            "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain *:shrink-0"
                           : undefined
                       }
                       {...(!single
@@ -1761,6 +2681,16 @@ function ModelPicker({
                           }
                         : {})}
                     >
+                      {!single && !needle && active && !active.recent && (
+                        // Its own, over the list (not in it: it may hold lists of its
+                        // own), measured as it opens.
+                        <GroupHeader
+                          ref={measureHeader}
+                          group={active}
+                          // At the rows' words, under the pane's top.
+                          className="px-3 pt-2"
+                        />
+                      )}
                       <CommandList
                         // Named, not cmdk's "Suggestions".
                         label={labels.title}
@@ -1778,7 +2708,7 @@ function ModelPicker({
                         {single && unsetItem}
                         {needle ? (
                           <>
-                            {groups.map((group) => {
+                            {searchGroups.map((group) => {
                               const found = matches.filter(
                                 (entry) => entry.group === group
                               )
@@ -1787,11 +2717,13 @@ function ModelPicker({
                                   <CommandGroup
                                     key={group.id}
                                     heading={
-                                      single ? undefined : headingOf(group)
+                                      searchSingle
+                                        ? undefined
+                                        : searchHeading(group)
                                     }
                                   >
                                     {found.map(({ model }) =>
-                                      single ? (
+                                      searchSingle ? (
                                         <CommandItem
                                           key={model.id}
                                           value={`model:${model.id}`}
@@ -1897,13 +2829,6 @@ function ModelPicker({
                               key={active.key}
                               group={active}
                               models={paneModels}
-                              header={
-                                <GroupHeader
-                                  // Its own, measured as it opens.
-                                  ref={measureHeader}
-                                  group={active}
-                                />
-                              }
                               value={value}
                               onSelect={choose}
                             />
@@ -1918,198 +2843,239 @@ function ModelPicker({
                           labels={labels}
                         />
                       )}
-                      {!single && customField}
+                      {!single &&
+                        (customField || (paneThinking && effortSlider)) && (
+                          <div
+                            ref={measureFoot}
+                            data-slot="model-picker-pane-foot"
+                            // Kept in view at the pane's bottom as its list
+                            // scrolls: the field for an id, then the thinking.
+                            className={cn(
+                              "mt-auto bg-popover",
+                              !mobile && "sticky bottom-0"
+                            )}
+                          >
+                            {customField}
+                            {paneThinking && effortSlider && (
+                              <div className="border-t py-1">
+                                {effortSlider}
+                              </div>
+                            )}
+                          </div>
+                        )}
                     </div>
                   </div>
-                  {single && !needle && (
-                    <MoreModels
-                      count={single.models.length - singleModels.length}
-                      labels={labels}
-                    />
-                  )}
-                  {single && customField}
-                </>
-              )}
-            </Command>
-            {/* Under the list, one section with no lines inside: the
-                thinking, then rows inset 8px, as the list's (one left
-                edge, the counts and chevrons in one column). */}
-            {((thinking && slider.current) ||
-              busy ||
-              (error !== undefined && error !== null) ||
-              (page.kind === "main" &&
-                !needle &&
-                value !== null &&
-                (source !== undefined || onPinnedChange !== undefined)) ||
-              (page.kind === "main" &&
-                !needle &&
-                (purposes.length > 0 ||
-                  pages.length > 0 ||
-                  React.Children.toArray(children).length > 0 ||
-                  onManage))) && (
-              <div data-slot="model-picker-more-rows" className="border-t py-1">
-                {thinking && slider.current && (
-                  <EffortSlider
-                    // Another model's steps: a slider of its own.
-                    key={sliderModel?.id}
-                    efforts={efforts}
-                    value={slider.current.value}
-                    defaultValue={sliderModel?.defaultEffort}
-                    onValueChange={(next) => onEffortChange?.(next)}
-                    label={labels.effort}
-                    toggle={sliderModel?.effortToggle ?? false}
-                    note={labels.effortNote}
-                    warning={
-                      slider.missing
-                        ? labels.effortMissing(slider.missing)
-                        : null
-                    }
-                    formatDefault={labels.effortDefault}
-                    formatReset={labels.effortReset}
-                    // Its label on the rows' text, at 16px.
-                    className="px-4"
+                )}
+                {single && !needle && (
+                  <MoreModels
+                    count={single.models.length - singleModels.length}
+                    labels={labels}
                   />
                 )}
-                {busy && (
+                {single && customField}
+              </>
+            )}
+          </Command>
+          {/* Under the list, one section with no lines inside: the
+              thinking, then rows inset 8px, as the list's (one left
+              edge, the counts and chevrons in one column). */}
+          {((thinking && slider.current && !thinkingElsewhere) ||
+            busy ||
+            (error !== undefined && error !== null) ||
+            (page.kind === "main" &&
+              !needle &&
+              value !== null &&
+              (source !== undefined || onPinnedChange !== undefined)) ||
+            (page.kind === "main" &&
+              !needle &&
+              (purposes.length > 0 ||
+                pages.length > 0 ||
+                React.Children.toArray(children).length > 0 ||
+                onManage))) && (
+            <div data-slot="model-picker-more-rows" className="border-t py-1">
+              {thinking && !thinkingElsewhere && effortSlider}
+              {busy && (
+                <div
+                  role="status"
+                  data-slot="model-picker-loading"
+                  // A row of the list's look, inset as they are; nothing
+                  // to choose.
+                  className="mx-2 flex min-h-8 items-center gap-2 px-2 py-1 text-2sm text-muted-foreground"
+                >
+                  <Spinner aria-hidden="true" />
+                  {labels.loading}
+                </div>
+              )}
+              {!busy && error !== undefined && error !== null && (
+                <div
+                  role="alert"
+                  data-slot="model-picker-error"
+                  className="mx-2 flex min-h-8 items-center gap-2 px-2 py-1 text-2sm text-muted-foreground [&>svg]:size-4 [&>svg]:shrink-0"
+                >
+                  <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
+                  <span className="min-w-0 flex-1">{error}</span>
+                  {onRetry && (
+                    <Button variant="outline" size="xs" onClick={onRetry}>
+                      {labels.retry}
+                    </Button>
+                  )}
+                </div>
+              )}
+              {page.kind === "main" &&
+                !needle &&
+                value !== null &&
+                (source !== undefined || onPinnedChange) && (
                   <div
-                    role="status"
-                    data-slot="model-picker-loading"
-                    // A row of the list's look, inset as they are; nothing
-                    // to choose.
+                    data-slot="model-picker-source"
+                    // Where the chosen model comes from, and keeping it.
                     className="mx-2 flex min-h-8 items-center gap-2 px-2 py-1 text-2sm text-muted-foreground"
                   >
-                    <Spinner aria-hidden="true" />
-                    {labels.loading}
-                  </div>
-                )}
-                {!busy && error !== undefined && error !== null && (
-                  <div
-                    role="alert"
-                    data-slot="model-picker-error"
-                    className="mx-2 flex min-h-8 items-center gap-2 px-2 py-1 text-2sm text-muted-foreground [&>svg]:size-4 [&>svg]:shrink-0"
-                  >
-                    <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
-                    <span className="min-w-0 flex-1">{error}</span>
-                    {onRetry && (
-                      <Button variant="outline" size="xs" onClick={onRetry}>
-                        {labels.retry}
+                    <span className="min-w-0 flex-1">{source}</span>
+                    {pinSave === "saving" ? (
+                      <span
+                        role="status"
+                        className="flex items-center gap-1 text-xs"
+                      >
+                        <Spinner aria-hidden="true" className="size-3.5" />
+                        {labels.saving}
+                      </span>
+                    ) : pinSave === "failed" ? (
+                      <span role="alert" className="text-xs">
+                        {labels.saveFailed}
+                      </span>
+                    ) : null}
+                    {onPinnedChange && (
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        disabled={pinSave === "saving" || gone}
+                        onClick={() => pin(!pinned)}
+                      >
+                        <HugeiconsIcon
+                          icon={pinned ? PinOffIcon : PinIcon}
+                          strokeWidth={2}
+                        />
+                        {pinned ? labels.unpin : labels.pin}
                       </Button>
                     )}
                   </div>
                 )}
-                {page.kind === "main" &&
-                  !needle &&
-                  value !== null &&
-                  (source !== undefined || onPinnedChange) && (
-                    <div
-                      data-slot="model-picker-source"
-                      // Where the chosen model comes from, and keeping it.
-                      className="mx-2 flex min-h-8 items-center gap-2 px-2 py-1 text-2sm text-muted-foreground"
+              {page.kind === "main" && !needle && (
+                <div className="px-2">
+                  {purposes.length > 0 && (
+                    <button
+                      type="button"
+                      data-slot="model-picker-purposes"
+                      onClick={() => go({ kind: "purposes" })}
+                      className={composerSelectRow}
                     >
-                      <span className="min-w-0 flex-1">{source}</span>
-                      {pinSave === "saving" ? (
-                        <span
-                          role="status"
-                          className="flex items-center gap-1 text-xs"
-                        >
-                          <Spinner aria-hidden="true" className="size-3.5" />
-                          {labels.saving}
-                        </span>
-                      ) : pinSave === "failed" ? (
-                        <span role="alert" className="text-xs">
-                          {labels.saveFailed}
-                        </span>
-                      ) : null}
-                      {onPinnedChange && (
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          disabled={pinSave === "saving" || gone}
-                          onClick={() => pin(!pinned)}
-                        >
-                          <HugeiconsIcon
-                            icon={pinned ? PinOffIcon : PinIcon}
-                            strokeWidth={2}
-                          />
-                          {pinned ? labels.unpin : labels.pin}
-                        </Button>
-                      )}
-                    </div>
+                      <HugeiconsIcon icon={Image01Icon} strokeWidth={2} />
+                      <span className="min-w-0 truncate">
+                        {labels.purposes}
+                      </span>
+                      <Detail>{labels.purposesSet(setCount)}</Detail>
+                      <HugeiconsIcon
+                        icon={ArrowRight01Icon}
+                        strokeWidth={2}
+                        className="text-muted-foreground"
+                      />
+                    </button>
                   )}
-                {page.kind === "main" && !needle && (
-                  <div className="px-2">
-                    {purposes.length > 0 && (
-                      <button
-                        type="button"
-                        data-slot="model-picker-purposes"
-                        onClick={() => go({ kind: "purposes" })}
-                        className={composerSelectRow}
-                      >
-                        <HugeiconsIcon icon={Image01Icon} strokeWidth={2} />
-                        <span className="min-w-0 truncate">
-                          {labels.purposes}
-                        </span>
-                        <Detail>{labels.purposesSet(setCount)}</Detail>
-                        <HugeiconsIcon
-                          icon={ArrowRight01Icon}
-                          strokeWidth={2}
-                          className="text-muted-foreground"
-                        />
-                      </button>
-                    )}
-                    {pages.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        data-slot="model-picker-page"
-                        onClick={() => go({ kind: "groups", id: item.id })}
-                        className={composerSelectRow}
-                      >
-                        {item.icon}
-                        <span className="min-w-0 truncate">{item.label}</span>
-                        <Detail>{item.detail}</Detail>
-                        <HugeiconsIcon
-                          icon={ArrowRight01Icon}
-                          strokeWidth={2}
-                          className="text-muted-foreground"
-                        />
-                      </button>
-                    ))}
-                    {React.Children.toArray(children).length > 0 && (
-                      <div data-slot="model-picker-extra">{children}</div>
-                    )}
-                    {onManage && (
-                      <button
-                        type="button"
-                        data-slot="model-picker-manage"
-                        onClick={() => {
-                          setOpen(false)
-                          onManage()
-                        }}
-                        className={composerSelectRow}
-                      >
-                        <HugeiconsIcon icon={Settings01Icon} strokeWidth={2} />
-                        <span className="min-w-0 truncate">
-                          {labels.manage}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-            <span role="status" className="sr-only">
-              {said}
-            </span>
+                  {pages.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-slot="model-picker-page"
+                      onClick={() => go({ kind: "groups", id: item.id })}
+                      className={composerSelectRow}
+                    >
+                      {item.icon}
+                      <span className="min-w-0 truncate">{item.label}</span>
+                      <Detail>{item.detail}</Detail>
+                      <HugeiconsIcon
+                        icon={ArrowRight01Icon}
+                        strokeWidth={2}
+                        className="text-muted-foreground"
+                      />
+                    </button>
+                  ))}
+                  {React.Children.toArray(children).length > 0 && (
+                    <div data-slot="model-picker-extra">{children}</div>
+                  )}
+                  {onManage && (
+                    <button
+                      type="button"
+                      data-slot="model-picker-manage"
+                      onClick={() => {
+                        setOpen(false)
+                        onManage()
+                      }}
+                      className={composerSelectRow}
+                    >
+                      <HugeiconsIcon icon={Settings01Icon} strokeWidth={2} />
+                      <span className="min-w-0 truncate">{labels.manage}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          <span role="status" className="sr-only">
+            {said}
+          </span>
+        </div>
+      )}
+    </>
+  )
+
+  const body = (
+    <>
+      {/* Each page as high as its content, every one as wide: over its
+          trigger, the popup keeps its bottom edge and the trigger's
+          side, and only its top moves as its content turns. */}
+      <div
+        ref={pageRef}
+        key={
+          page.kind === "purpose" || page.kind === "groups"
+            ? `${page.kind}-${page.id}`
+            : page.kind === "group"
+              ? `group-${page.key}`
+              : page.kind
+        }
+        className={turned ? "animate-in motion-fade fade-in-0" : undefined}
+      >
+        {scopeRail ? (
+          <div className="flex">
+            {scopeRail}
+            <div className="min-w-0 flex-1">{mainPart}</div>
           </div>
+        ) : (
+          mainPart
         )}
+        {page.kind === "scopes" && (
+          <>
+            {pageHeaderOf(labels.scope)}
+            <ComposerSelectList
+              aria-label={labels.scope}
+              value={scope ?? null}
+              onValueChange={(next) => {
+                chooseScope(next)
+                back()
+              }}
+            >
+              {scopes.map((item) => (
+                <ComposerSelectItem key={item.id} value={item.id}>
+                  {item.icon}
+                  <span className="min-w-0 truncate">{item.label}</span>
+                </ComposerSelectItem>
+              ))}
+            </ComposerSelectList>
+          </>
+        )}
+        {groupPage}
         {page.kind === "purposes" && (
           <>
-            <PageHeader
-              title={labels.purposes}
-              back={labels.back}
-              onBack={back}
-            />
+            {pageHeaderOf(labels.purposes)}
             <ul
               aria-label={labels.purposes}
               // Its rows inset as the main list's: icons 16px in.
@@ -2158,11 +3124,7 @@ function ModelPicker({
         )}
         {purpose && (
           <>
-            <PageHeader
-              title={purpose.label}
-              back={labels.back}
-              onBack={back}
-            />
+            {pageHeaderOf(purpose.label)}
             {purpose.models.length === 0 && (
               <Empty
                 data-slot="model-picker-purpose-empty"
@@ -2252,13 +3214,25 @@ function ModelPicker({
         field={field}
         className={className}
       >
+        {triggerLead && (triggerLead.icon || triggerLead.label) && (
+          // Never cut short: what is after it is.
+          <span
+            data-slot="model-picker-trigger-lead"
+            className="flex shrink-0 items-center gap-1 whitespace-nowrap"
+          >
+            {triggerLead.icon}
+            {triggerLead.label}
+          </span>
+        )}
+        {/* A word of its own in the button's text. */}
+        {triggerLead?.label ? " " : null}
         {unsetChosen ? (
           <ComposerSelectValue>{unset.label}</ComposerSelectValue>
         ) : unavailable ? (
           <>
             <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
             <ComposerSelectValue>
-              {value === null ? labels.unavailable : goneName}
+              {valueProp === null ? labels.unavailable : goneName}
             </ComposerSelectValue>
           </>
         ) : (
@@ -2266,14 +3240,14 @@ function ModelPicker({
             {selectedIcon}
             {selectedGroup ? <GroupBefore group={selectedGroup} /> : null}
             <ComposerSelectValue>
-              {selected?.label ?? valueLabel ?? value}
+              {chosen?.label ?? valueLabel ?? valueProp}
             </ComposerSelectValue>
-            {selected?.badge && (
+            {chosen?.badge && (
               // Its route: another key, another provider. The space
               // keeps it a word of its own in the button's text.
               <>
                 {" "}
-                <span className={modelBadge}>{selected.badge}</span>
+                <span className={modelBadge}>{chosen.badge}</span>
               </>
             )}
             {currentEffort && showEffort && (
@@ -2298,9 +3272,19 @@ function ModelPicker({
         title={labels.title}
         doneLabel={labels.done}
         backLabel={labels.back}
+        {...(touchHeader ? { pageHeader: touchHeader } : {})}
         // Every page as wide: one popup whose content turns. One list as
         // wide as one group's. The sheet is the screen's width.
-        className={mainSingle || mainFlat ? "w-84" : "w-120"}
+        // With scopes, their rail's 48px more.
+        className={
+          scopes.length > 0
+            ? mainSingle
+              ? "w-96"
+              : "w-132"
+            : mainSingle || mainFlat
+              ? "w-84"
+              : "w-120"
+        }
         // Not on a phone, where the keyboard would cover the list.
         {...(mobile ? {} : { initialFocus: mainFlat ? list : search })}
       >
@@ -2421,7 +3405,9 @@ export {
   type ModelPickerLabels,
   type ModelCustomPlace,
   type ModelPickerPage,
+  type ModelPlace,
   type ModelPurpose,
+  type ModelScope,
   type ModelSetting,
   type ModelUnset,
 }

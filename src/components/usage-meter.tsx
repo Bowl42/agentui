@@ -676,20 +676,33 @@ type UsageMeterListEntry = UsageMeterProps & {
 /**
  * Several meters at a glance, e.g. in a popup of an account's limits:
  * each its label and value on a line, a bar across under them, and a
- * line of detail under it (when it resets); 12px apart. Each a meter to
- * a screen reader, named by its label, its value said.
+ * line of detail under it (when it resets); 12px apart. Compact
+ * (`variant="compact"`), each is one row, in columns shared by them all:
+ * its label, a thin bar, its value and its own detail, e.g. over a list
+ * of models. Each a meter to a screen reader, named by its label, its
+ * value said.
  */
 function UsageMeterList({
   meters,
+  variant = "default",
   className,
   ...props
 }: Omit<React.ComponentProps<"ul">, "children"> & {
   meters: readonly UsageMeterListEntry[]
+  variant?: "default" | "compact"
 }) {
+  const compact = variant === "compact"
   return (
     <ul
       data-slot="usage-meter-list"
-      className={cn("flex min-w-0 flex-col gap-3 text-2sm", className)}
+      data-variant={variant}
+      className={cn(
+        "min-w-0 text-2sm",
+        compact
+          ? "grid grid-cols-[minmax(0,max-content)_minmax(--spacing(8),1fr)_max-content_minmax(0,max-content)] items-center gap-x-2 gap-y-1 text-xs"
+          : "flex flex-col gap-3",
+        className
+      )}
       {...props}
     >
       {meters.map(
@@ -702,28 +715,15 @@ function UsageMeterList({
           min = 0,
           max = 100,
           tone,
-        }) => (
-          <li
-            key={key ?? label}
-            data-slot="usage-meter-list-item"
-            className="flex min-w-0 flex-col gap-1"
-          >
-            <div className="flex min-w-0 items-baseline gap-2">
-              <span className="min-w-0 truncate">{label}</span>
-              <span
-                aria-hidden="true"
-                className="ms-auto shrink-0 text-muted-foreground tabular-nums"
-              >
-                {valueText}
-              </span>
-            </div>
+        }) => {
+          const meter = (
             <MeterPrimitive.Root
               value={value}
               min={min}
               max={max}
               aria-label={label}
               aria-valuetext={valueText}
-              className="flex h-2 items-center"
+              className={cn("flex items-center", compact ? "h-4" : "h-2")}
             >
               <UsageMeterGraphic
                 variant="bar"
@@ -731,14 +731,51 @@ function UsageMeterList({
                 min={min}
                 max={max}
                 tone={tone}
-                className="w-full"
+                className={cn("w-full", compact && "h-1")}
               />
             </MeterPrimitive.Root>
-            {detail && (
-              <span className="text-xs text-subtle-foreground">{detail}</span>
-            )}
-          </li>
-        )
+          )
+          return compact ? (
+            <li
+              key={key ?? label}
+              data-slot="usage-meter-list-item"
+              // One row, in the list's columns.
+              className="col-span-full grid min-h-6 grid-cols-subgrid items-center"
+            >
+              <span className="min-w-0 truncate">{label}</span>
+              {meter}
+              <span
+                aria-hidden="true"
+                className="text-end text-muted-foreground tabular-nums"
+              >
+                {valueText}
+              </span>
+              <span className="min-w-0 truncate text-subtle-foreground">
+                {detail}
+              </span>
+            </li>
+          ) : (
+            <li
+              key={key ?? label}
+              data-slot="usage-meter-list-item"
+              className="flex min-w-0 flex-col gap-1"
+            >
+              <div className="flex min-w-0 items-baseline gap-2">
+                <span className="min-w-0 truncate">{label}</span>
+                <span
+                  aria-hidden="true"
+                  className="ms-auto shrink-0 text-muted-foreground tabular-nums"
+                >
+                  {valueText}
+                </span>
+              </div>
+              {meter}
+              {detail && (
+                <span className="text-xs text-subtle-foreground">{detail}</span>
+              )}
+            </li>
+          )
+        }
       )}
     </ul>
   )

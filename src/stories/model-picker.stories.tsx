@@ -868,7 +868,12 @@ export const Sections: Story = {
     const local = within(rail).getByRole("tab", {
       name: "Local proxy · Claude",
     })
-    await expect(local).toHaveTextContent(/^Claude$/)
+    // Its source said, not shown: the heading over it shows it.
+    const said = local.querySelector<HTMLElement>(".sr-only")!
+    await expect(said).toHaveTextContent("Local proxy ·")
+    await expect(local.textContent!.replace(said.textContent!, "")).toBe(
+      "Claude"
+    )
     await expect(
       within(rail).getByRole("tab", { name: "Official · Claude" })
     ).toHaveAttribute("aria-selected", "true")
@@ -1834,10 +1839,14 @@ export const CustomInput: Story = {
     const field = within(pane).getByRole("textbox", {
       name: "Another model's id",
     })
-    // At the pane's bottom, the list scrolled or not.
+    // At the pane's bottom, the list scrolled or not, the thinking
+    // under it last.
+    const foot = pane.querySelector<HTMLElement>(
+      "[data-slot=model-picker-pane-foot]"
+    )!
+    await expect(foot.firstElementChild).toBe(field.closest("form"))
     const bottom = () =>
-      pane.getBoundingClientRect().bottom -
-      field.closest("form")!.getBoundingClientRect().bottom
+      pane.getBoundingClientRect().bottom - foot.getBoundingClientRect().bottom
     await expect(Math.abs(bottom())).toBeLessThanOrEqual(1)
     pane.scrollTop = pane.scrollHeight
     await waitFor(() => expect(Math.abs(bottom())).toBeLessThanOrEqual(1))
@@ -2058,7 +2067,7 @@ export const TouchTablet: Story = {
       expect(page).toContainElement(document.activeElement as HTMLElement)
     )
     await expect(document.activeElement!.matches("input, textarea")).toBe(false)
-    await userEvent.click(within(page).getByRole("button", { name: "Back" }))
+    await userEvent.click(within(page).getByRole("button", { name: "Cancel" }))
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Model" })).toBeNull()
     )

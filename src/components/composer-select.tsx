@@ -416,6 +416,7 @@ function ComposerSelectContent({
   title,
   doneLabel = "Done",
   backLabel = "Back",
+  pageHeader,
   initialFocus,
   footer,
   className,
@@ -427,6 +428,11 @@ function ComposerSelectContent({
   doneLabel?: string
   /** The page's button that closes it, its arrow's name (`page`). */
   backLabel?: string
+  /**
+   * The page's own header (`page`), a `CoverPageHeader`, in place of its
+   * back arrow and title: e.g. Cancel, a title and Done.
+   */
+  pageHeader?: React.ReactNode
   /**
    * Under the list, past a hairline, kept in sight while the list
    * scrolls: a line of small grey text about the choice, with a link or
@@ -476,10 +482,12 @@ function ComposerSelectContent({
         data-slot="composer-select-content"
         initialFocus={focus}
       >
-        <CoverPageHeader>
-          <CoverPageBack label={backLabel} />
-          <CoverPageTitle>{title}</CoverPageTitle>
-        </CoverPageHeader>
+        {pageHeader ?? (
+          <CoverPageHeader>
+            <CoverPageBack label={backLabel} />
+            <CoverPageTitle>{title}</CoverPageTitle>
+          </CoverPageHeader>
+        )}
         <CoverPageBody ref={body} tabIndex={-1}>
           {children}
         </CoverPageBody>

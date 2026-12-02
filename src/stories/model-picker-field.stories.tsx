@@ -275,7 +275,7 @@ export const Dark: Story = {
   },
 }
 
-/** On a touch-first phone: its page, "Auto" over the tabs. */
+/** On a touch-first phone: its page, "Auto" over the groups. */
 export const Phone: Story = {
   parameters: {
     viewport: {
@@ -293,9 +293,11 @@ export const Phone: Story = {
   play: async ({ canvas }) => {
     await userEvent.click(pickerOf(canvas))
     const auto = await screen.findByRole("button", { name: /^Auto/ })
-    const tabs = screen.getByRole("tablist", { name: "Model groups" })
+    const groups = document.querySelector<HTMLElement>(
+      "[data-slot=model-picker-groups]"
+    )!
     await expect(auto.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      tabs.getBoundingClientRect().top
+      groups.getBoundingClientRect().top
     )
   },
 }
