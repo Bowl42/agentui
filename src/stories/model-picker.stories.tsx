@@ -1966,6 +1966,46 @@ export const PageChange: Story = {
   },
 }
 
+/**
+ * No groups on the main page, every model on a page: no empty rail or
+ * search, "No models yet" with the id field under it, and the popup kept
+ * wide so the page's rail is not squeezed.
+ */
+export const OnlyOnAPage: Story = {
+  args: {
+    groups: [],
+    pages: [machine],
+    customInput: true,
+  },
+  play: async ({ canvas, args }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /^Model: / }))
+    const dialog = await screen.findByRole("dialog")
+    await quiet(dialog)
+    const none = await screen.findByText("No models yet")
+    await waitFor(() => expect(none).toBeVisible())
+    await expect(screen.queryByRole("tablist")).toBeNull()
+    await expect(
+      screen.queryByRole("combobox", { name: "Search models" })
+    ).toBeNull()
+    const field = screen.getByRole("textbox", { name: "Another model's id" })
+    await expect(field).toBeVisible()
+    await expect(Math.round(dialog.getBoundingClientRect().width)).toBe(480)
+    await userEvent.click(screen.getByRole("button", { name: /^Desktop/ }))
+    const rail = await screen.findByRole("tablist", { name: "Model groups" })
+    // Once the page has turned in.
+    await waitFor(() => expect(rail).toBeVisible())
+    await expect(Math.round(dialog.getBoundingClientRect().width)).toBe(480)
+    await userEvent.click(screen.getByRole("button", { name: "Back" }))
+    const mainField = await screen.findByRole("textbox", {
+      name: "Another model's id",
+    })
+    await waitFor(() => expect(mainField).toBeVisible())
+    await userEvent.click(mainField)
+    await userEvent.keyboard("custom-model{Enter}")
+    await expect(args.onCustomModel).toHaveBeenCalledWith("custom-model", {})
+  },
+}
+
 /** An id typed on a page: `onCustomModel` says the page and the group. */
 export const PageCustomInput: Story = {
   args: { pages: [machine], customInput: true },
