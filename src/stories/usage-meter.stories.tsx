@@ -492,6 +492,61 @@ export const List: Story = {
   },
 }
 
+/**
+ * Compact: a row a window, in columns the rows share (its name, a thin
+ * bar, its value and its own reset), e.g. over a list of models.
+ */
+export const ListCompact: Story = {
+  render: () => (
+    <UsageMeterList
+      variant="compact"
+      className="w-84"
+      meters={[
+        {
+          label: "5 hours",
+          value: 94,
+          valueText: "94%",
+          detail: "Resets in 2h",
+          tone: "warning",
+        },
+        {
+          label: "Week",
+          value: 40,
+          valueText: "40%",
+          detail: "Resets Monday",
+        },
+        { label: "Opus this week", value: 12, valueText: "12%" },
+      ]}
+    />
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const meters = canvas.getAllByRole("meter")
+    await expect(meters).toHaveLength(3)
+    await expect(meters[0]).toHaveAccessibleName("5 hours")
+    await expect(meters[0]).toHaveAttribute("aria-valuetext", "94%")
+    const items = [
+      ...canvasElement.querySelectorAll<HTMLElement>(
+        "[data-slot=usage-meter-list-item]"
+      ),
+    ]
+    // One row each: its parts on one line, each its own reset.
+    for (const item of items) {
+      const tops = [...item.children].map((child) => {
+        const box = child.getBoundingClientRect()
+        return Math.round(box.top + box.height / 2)
+      })
+      await expect(new Set(tops).size).toBe(1)
+    }
+    await expect(within(items[0]!).getByText("Resets in 2h")).toBeVisible()
+    await expect(within(items[1]!).getByText("Resets Monday")).toBeVisible()
+    // The bars in one column, as wide.
+    const bars = meters.map((meter) => meter.getBoundingClientRect())
+    await expect(new Set(bars.map((bar) => Math.round(bar.left))).size).toBe(1)
+    await expect(new Set(bars.map((bar) => Math.round(bar.width))).size).toBe(1)
+    await expect(bars[0]!.width).toBeGreaterThanOrEqual(32)
+  },
+}
+
 // A ring's band, from its circle: its inner and outer radius, in px.
 const bands = (graphic: Element) => {
   const scale = graphic.getBoundingClientRect().width / 16
