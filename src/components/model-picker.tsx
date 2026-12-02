@@ -1042,13 +1042,20 @@ function ModelPicker({
   )
   const byId = new Map(everything.map((entry) => [entry.model.id, entry]))
   const here = new Set(all.map((entry) => entry.model.id))
-  // Few: one list to look down, nothing to search.
-  const flat = all.length <= searchFrom && !onCustomModel
+  // Few: one list to look down, nothing to search. No groups at all, as
+  // where every model is on another page, once none are still coming: no
+  // rail, no field to type an id into, as no group would take it; the
+  // page says it has none.
+  const flat =
+    (groups.length === 0 && !busy) ||
+    (all.length <= searchFrom && !onCustomModel)
   // The popup's width and first focus: its main page's.
   const mainSingle = mainGroups.length === 1
   const mainFlat =
-    mainGroups.reduce((count, group) => count + group.models.length, 0) <=
-      searchFrom && !onCustomModel
+    mainGroups.length === 0 ||
+    (mainGroups.reduce((count, group) => count + group.models.length, 0) <=
+      searchFrom &&
+      !onCustomModel)
   const list = React.useRef<HTMLDivElement>(null)
   const selected = value === null ? undefined : byId.get(value)?.model
   // The chosen model's group's mark, for the trigger: the first with it.

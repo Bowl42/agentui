@@ -1957,6 +1957,32 @@ export const PageChange: Story = {
   },
 }
 
+/**
+ * No groups on the main page, every model on a page: no empty rail or
+ * field to type an id into, only "No models yet" over the page's row.
+ */
+export const OnlyOnAPage: Story = {
+  args: {
+    groups: [],
+    pages: [machine],
+    customInput: true,
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /^Model: / }))
+    await quiet(await screen.findByRole("dialog"))
+    const none = await screen.findByText("No models yet")
+    await waitFor(() => expect(none).toBeVisible())
+    await expect(screen.queryByRole("tablist")).toBeNull()
+    await expect(
+      screen.queryByRole("textbox", { name: "Another model's id" })
+    ).toBeNull()
+    await userEvent.click(screen.getByRole("button", { name: /^Desktop/ }))
+    const rail = await screen.findByRole("tablist", { name: "Model groups" })
+    // Once the page has turned in.
+    await waitFor(() => expect(rail).toBeVisible())
+  },
+}
+
 /** An id typed on a page: `onCustomModel` says the page and the group. */
 export const PageCustomInput: Story = {
   args: { pages: [machine], customInput: true },
