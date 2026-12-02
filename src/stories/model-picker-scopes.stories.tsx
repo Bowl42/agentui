@@ -183,6 +183,7 @@ function Scoped({
               setOpen((current) => ({ ...current, [section]: next }))
             }}
             triggerLead={{ icon: lead.icon, label: lead.label }}
+            scopesSubtitle={`Installed on ${place}`}
             searchFrom={0}
             value={model}
             onValueChange={(id) => {
@@ -240,11 +241,13 @@ async function openPicker(canvas: ReturnType<typeof within>) {
 export const Default: Story = {
   play: async ({ canvas }) => {
     const button = trigger(canvas)
-    await expect(button).toHaveAccessibleName("Model: Agent Opus 5.5 · High")
+    await expect(button).toHaveAccessibleName("Model: Agent · Opus 5.5 · High")
     const lead = button.querySelector<HTMLElement>(
       "[data-slot=model-picker-trigger-lead]"
     )!
     await expect(lead).toHaveTextContent("Agent")
+    // Set apart from the model's name by a dot, as the effort is.
+    await expect(button).toHaveTextContent(/Agent · Opus 5\.5/)
     await expect(getComputedStyle(lead).flexShrink).toBe("0")
     const dialog = await openPicker(canvas)
     await expect(Math.round(dialog.getBoundingClientRect().width)).toBe(528)
@@ -514,7 +517,7 @@ export const Touch: Story = {
       expect(screen.queryByRole("dialog", { name: "Model" })).toBeNull()
     )
     await expect(trigger(canvas)).toHaveAccessibleName(
-      "Model: Agent Sonnet 5.5 · Low"
+      "Model: Agent · Sonnet 5.5 · Low"
     )
   },
 }
@@ -549,7 +552,7 @@ export const TouchCancel: Story = {
     await expect(args.onPlaceChange).not.toHaveBeenCalled()
     await expect(args.onValueChange).not.toHaveBeenCalled()
     await expect(trigger(canvas)).toHaveAccessibleName(
-      "Model: Agent Opus 5.5 · High"
+      "Model: Agent · Opus 5.5 · High"
     )
   },
 }
@@ -567,6 +570,10 @@ export const TouchScope: Story = {
     const page = await screen.findByRole("dialog", { name: "Model" })
     await userEvent.click(within(page).getByRole("button", { name: /^Scope/ }))
     const list = await within(page).findByRole("listbox", { name: "Scope" })
+    // The app's line under the heading.
+    await waitFor(() =>
+      expect(within(page).getByText("Installed on cloud")).toBeVisible()
+    )
     await expect(
       within(list).getByRole("option", { name: "Agent" })
     ).toHaveAttribute("aria-selected", "true")

@@ -2380,7 +2380,11 @@ outside them (not a tab of the rail), e.g. to follow a default:
     groups={groups}
     value={model} // null: Auto
     onValueChange={setModel}
-    unset={{ label: "Auto", detail: "Opus 5.5", onSelect: () => setModel(null) }}
+    unset={{
+      label: "Auto",
+      detail: "Opus 5.5",
+      onSelect: () => setModel(null),
+    }}
     labels={{ trigger: (shown) => `Default model: ${shown}` }}
   />
 </Field>
@@ -2513,7 +2517,8 @@ search finds all of them.
   528px with a rail of groups), each named by its label, which shows on
   hover; ↑↓ Home End move and choose. On a phone or a touch-first
   screen they are a row, `labels.scope` and the chosen one, opening a
-  list of them with a tick on the chosen one.
+  list of them with a tick on the chosen one, under `scopesSubtitle`
+  if given (e.g. "Installed on linux-box").
 - **Places** are a row over the lists: each its icon, label and an
   optional neutral `dot` (not a colour of success); the chosen one on
   the list's chosen row's grey; it scrolls sideways when they do not
@@ -2533,8 +2538,9 @@ search finds all of them.
   `UsageMeterList` of its plan's windows), its models, the field for an
   id (`customInput`), then the thinking.
 - `triggerLead` starts the trigger: an icon and words never cut short,
-  then the group's icon and the model's name, cut short from its end.
-  Its `label` is said first in the trigger's name (`labels.trigger`).
+  a grey " · ", then the group's icon and the model's name, cut short
+  from its end ("linux-box · Opus 5.5"). Its `label` is said first in
+  the trigger's name (`labels.trigger`).
 - On a touch-first screen the picker is a page with Cancel, its title
   and Done. What the reader changes there (the scope, the place, the
   model, the thinking) is held till Done, which says it all; Cancel

@@ -1151,6 +1151,7 @@ function ModelPicker({
   sectionOpen,
   onSectionOpenChange,
   triggerLead,
+  scopesSubtitle,
   purposes = [],
   onPurposeChange,
   onPurposeSettingChange,
@@ -1221,6 +1222,11 @@ function ModelPicker({
    * trigger's name, before the model's.
    */
   triggerLead?: { icon?: React.ReactNode; label?: string }
+  /**
+   * The scope page's line under its heading, on a touch-first screen:
+   * e.g. where they are installed.
+   */
+  scopesSubtitle?: React.ReactNode
   /**
    * Further groups, each page's under a row of its own under the list,
    * opened with a back header (Escape goes back too): e.g. another
@@ -1537,7 +1543,7 @@ function ModelPicker({
             .join(" · ")
   // Its lead's words first, as the trigger shows them.
   const shown = triggerLead?.label
-    ? `${triggerLead.label} ${triggerText}`
+    ? `${triggerLead.label} · ${triggerText}`
     : triggerText
 
   const needle = query.trim().toLowerCase()
@@ -3055,6 +3061,14 @@ function ModelPicker({
         {page.kind === "scopes" && (
           <>
             {pageHeaderOf(labels.scope)}
+            {scopesSubtitle !== undefined && scopesSubtitle !== null && (
+              <p
+                data-slot="model-picker-scopes-subtitle"
+                className="px-3 pt-3 text-2sm text-muted-foreground"
+              >
+                {scopesSubtitle}
+              </p>
+            )}
             <ComposerSelectList
               aria-label={labels.scope}
               value={scope ?? null}
@@ -3224,8 +3238,16 @@ function ModelPicker({
             {triggerLead.label}
           </span>
         )}
-        {/* A word of its own in the button's text. */}
-        {triggerLead?.label ? " " : null}
+        {triggerLead?.label && (
+          // Set apart by a dot in grey, as the effort is; the spaces
+          // keep the words apart in the button's text.
+          <>
+            {" "}
+            <span className="shrink-0 text-subtle-foreground group-hover/button:text-muted-foreground group-aria-expanded/button:text-muted-foreground">
+              ·
+            </span>{" "}
+          </>
+        )}
         {unsetChosen ? (
           <ComposerSelectValue>{unset.label}</ComposerSelectValue>
         ) : unavailable ? (
