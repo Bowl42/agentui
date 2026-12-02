@@ -137,8 +137,27 @@ const groups: ModelGroup[] = [
   },
 ]
 
+// The plan's models, with more of them: taller than its pane.
+const withMore = (groups: ModelGroup[]): ModelGroup[] =>
+  groups.map((group) =>
+    group.id === "pro"
+      ? {
+          ...group,
+          models: [
+            ...group.models,
+            ...["4.5", "4", "3.7", "3.5"].map((version) => ({
+              id: `sonnet-${version}`,
+              label: `Sonnet ${version}`,
+              efforts,
+            })),
+          ],
+        }
+      : group
+  )
+
 function Scoped({
   laptopLoading = false,
+  moreModels = false,
   onValueChange,
   onEffortChange,
   onScopeChange,
@@ -146,6 +165,7 @@ function Scoped({
   onSectionOpenChange,
 }: {
   laptopLoading?: boolean
+  moreModels?: boolean
   onValueChange: (id: string) => void
   onEffortChange: (effort: string) => void
   onScopeChange: (scope: string) => void
@@ -164,7 +184,7 @@ function Scoped({
         <ComposerEditor aria-label="Message" placeholder="Ask anything" />
         <ComposerToolbar>
           <ModelPicker
-            groups={groups}
+            groups={moreModels ? withMore(groups) : groups}
             scopes={scopes}
             scope={scope}
             onScopeChange={(next) => {
@@ -429,6 +449,32 @@ export const PlaceLoading: Story = {
     await expect(row.closest("[role=status]")).not.toBeNull()
     // No groups of another place meanwhile.
     await expect(screen.queryByRole("option", { name: /Opus 5\.5/ })).toBeNull()
+  },
+}
+
+/**
+ * A group taller than its pane: the pane scrolls, its foot kept at its
+ * bottom, and a row moved to with the keys stops above the foot.
+ */
+export const LongGroup: Story = {
+  args: { moreModels: true },
+  play: async ({ canvas }) => {
+    await openPicker(canvas)
+    const pane = screen.getByRole("tabpanel")
+    const foot = pane.querySelector<HTMLElement>(
+      "[data-slot=model-picker-pane-foot]"
+    )!
+    await expect(pane.scrollHeight).toBeGreaterThan(pane.clientHeight)
+    const options = within(pane).getAllByRole("option")
+    await userEvent.keyboard("{End}")
+    await waitFor(() =>
+      expect(options.at(-1)).toHaveAttribute("aria-selected", "true")
+    )
+    await waitFor(() =>
+      expect(
+        options.at(-1)!.getBoundingClientRect().bottom
+      ).toBeLessThanOrEqual(foot.getBoundingClientRect().top + 1)
+    )
   },
 }
 

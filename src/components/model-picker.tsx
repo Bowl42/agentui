@@ -2684,6 +2684,9 @@ function ModelPicker({
                               ? undefined
                               : active && tabId(active.key),
                             "aria-label": needle ? labels.search : undefined,
+                            // A row moved to stops above the foot, not
+                            // under it.
+                            style: { scrollPaddingBottom: footHeight },
                           }
                         : {})}
                     >
