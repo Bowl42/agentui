@@ -918,6 +918,42 @@ export const PhoneTypedNothing: Story = {
   },
 }
 
+/** The folder itself still coming: the path field keeps its own row. */
+export const Loading: Story = {
+  render: () => {
+    const [open, setOpen] = React.useState(false)
+    return (
+      <>
+        <Button onClick={() => setOpen(true)}>Choose folder…</Button>
+        <FolderPicker
+          open={open}
+          onOpenChange={setOpen}
+          folder={{ id: "~", name: "Home", directory: true }}
+          selected={null}
+          onSelect={() => {}}
+          onChoose={() => {}}
+        />
+      </>
+    )
+  },
+  play: async ({ canvas }) => {
+    // Not openPicker: the spinner's animation never ends.
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Choose folder…" })
+    )
+    const picker = within(
+      await screen.findByRole("dialog", { name: "Choose a folder" })
+    )
+    const status = picker.getByRole("status")
+    await expect(status).toHaveTextContent("Loading…")
+    const field = picker.getByRole("textbox", { name: "Path" })
+    // Measured once the dialog's zoom is over.
+    await waitFor(() => expect(field.getBoundingClientRect().height).toBe(28))
+    // The status has the rest of the height, below the field.
+    await expect(status.getBoundingClientRect().height).toBeGreaterThan(200)
+  },
+}
+
 export const PhoneLoading: Story = {
   parameters: Phone.parameters,
   globals: Phone.globals,

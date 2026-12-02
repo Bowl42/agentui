@@ -700,7 +700,9 @@ function FolderPickerPanel({
         )}
         {!mobile && folder.children === undefined ? (
           <div className="flex min-h-0 flex-1 flex-col gap-3">
-            {pathField}
+            {/* A row, as in the browser's toolbar: the field's own flex-1
+                is its width there, not a height here. */}
+            <div className="flex shrink-0 items-center">{pathField}</div>
             <div
               role="status"
               className="flex min-h-0 flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"
