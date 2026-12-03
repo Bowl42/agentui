@@ -126,7 +126,7 @@ function useCoverPlace(container: HTMLElement | null) {
         } as React.CSSProperties)
       : {}),
     paddingTop: `max(0px, calc(var(--agent-app-titlebar-top, env(safe-area-inset-top, 0px)) - ${top}px))`,
-    paddingBottom: `max(0px, calc(env(safe-area-inset-bottom, 0px) - ${height - bottom}px))`,
+    paddingBottom: `max(0px, calc(max(var(--agent-app-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)) - ${height - bottom}px))`,
   }
   return { place, keyboard: viewport.bottom > 0 }
 }

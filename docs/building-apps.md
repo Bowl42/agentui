@@ -3745,9 +3745,10 @@ copy and app actions in the header, then Revise and Implement at its foot.
   nested labels merge with their English defaults. `title` overrides
   the default title, and `lines` defaults to 12.
 
-### `conversation-skeleton`
+### `skeleton-layouts`
 
-A conversation not here yet, e.g. while the app loads its messages:
+Placeholders as tall as what they stand for, so nothing moves when it
+comes. A conversation not here yet, e.g. while the app loads its messages:
 `<ConversationSkeleton />` in the scroller's place, a message asked in a
 bubble the user's message's size and the lines of an answer, in the
 conversation's type. It is a status (`label`, "Loading conversation") and
@@ -3755,6 +3756,26 @@ shows only past a short wait (`animate-wait-in`), so a quick load never
 flashes it. `SkeletonLines` is its lines alone, each on a line of the
 text's height, for any text not here yet: `<SkeletonLines
 className="text-sm leading-5" widths={["w-1/3", "w-2/3"]} />`.
+
+`ItemSkeleton` is an `Item` not here yet, drawn with `Item` itself at
+the same `size` and `variant`: its `media` ("icon" or "image"), a bar for
+its title (`title`, a width class) and one for each line of its
+description (`description`, their widths). `FieldSkeleton` is a `Field`
+of the same `orientation`: a bar for its label, one for its description
+where it has one, and its control's place (`control`: "input", or
+"switch" at the row's end). Both are as tall as the real one and hidden
+from screen readers; the list or form they are in is the status:
+
+```tsx
+<ItemGroup role="status" aria-label="Loading projects">
+  <ItemSkeleton media="icon" description={["w-1/2"]} />
+  <ItemSkeleton media="icon" description={["w-2/5"]} />
+</ItemGroup>
+<FieldGroup>
+  <FieldSkeleton />
+  <FieldSkeleton orientation="horizontal" control="switch" />
+</FieldGroup>
+```
 
 ### `message-divider`
 
@@ -5316,6 +5337,10 @@ fixed after, so a conversation never moves to another project
   the trigger reads "alpha · Spare Laptop", and search matches a group's
   label too. With one group the list is flat and its rows use plain
   "No project" / "Add project…" names, as the trigger is the name alone.
+  A project's `detail` (the app's words, e.g. its branch and when it was
+  last used, "main · 2h") is small and grey at its row's end, cut short
+  past two fifths of the row. To browse for a folder or type a path,
+  `onAddProject` opens a `FolderPicker`, which completes a typed path.
   Once it has started, the
   row is gone, its project in the header; if the app shows more in it
   (`children`, e.g. the machine it runs on), the row stays, its project
@@ -5380,6 +5405,13 @@ fixed after, so a conversation never moves to another project
   phone's `"wide"`) keeps its top clear of the status band
   (`env(safe-area-inset-top)`), or of the whole row
   (`--agent-app-titlebar`) where the host has one, its close button too.
+  At the window's bottom, a shell's bar over the page (a native shell's
+  tab or tool bar) is `--agent-app-inset-bottom`, its height, set on the
+  root (0 while it is hidden, e.g. with the keyboard up). What clears the
+  home indicator clears the larger of the two: the theme's `pb-safe`,
+  `pb-safe-or-<n>` and `bottom-safe-offset-<n>`, so `ViewerOverlay`'s
+  dock, a drawer's foot, toasts, a touch-first `CoverPage`
+  that reaches the window's bottom, AgentApp's own.
   A window with a Window Controls Overlay but no titlebar of the app's
   (e.g. a narrow one) marks the root, `<html
 data-window-controls-overlay>` (a PWA's `display-mode:

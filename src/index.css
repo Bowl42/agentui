@@ -457,15 +457,15 @@
 }
 
 @utility pb-safe {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-bottom: max(var(--agent-app-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
 }
 
 @utility pb-safe-or-* {
-    padding-bottom: max(--spacing(--value(integer)), env(safe-area-inset-bottom, 0px));
+    padding-bottom: max(--spacing(--value(integer)), var(--agent-app-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
 }
 
 @utility bottom-safe-offset-* {
-    bottom: calc(env(safe-area-inset-bottom, 0px) + --spacing(--value(integer)));
+    bottom: calc(max(var(--agent-app-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)) + --spacing(--value(integer)));
 }
 
 @utility pt-safe-or-* {
