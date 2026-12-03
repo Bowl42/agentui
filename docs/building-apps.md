@@ -5439,7 +5439,12 @@ window-controls-overlay` does by itself): the window's own buttons
   and at its end its status, the app's `conversationActions` (icon
   buttons, named by the app) and `conversationMenu` (`DropdownMenuItem`s
   behind a "More for …" button, `labels.conversationMenu`), which stay
-  above the link.
+  above the link. A conversation's `meta` stands in columns lined up
+  across the rows, `metaAlign` each column's start or end;
+  `metaHideBelow` (one `ItemHideBelow` a column, e.g.
+  `["2xl", "3xl", "xl"]`) drops the least needed columns first where the
+  list is narrower, instead of cutting all of them short; a column with
+  none is always shown.
   With none of its conversations, the list says so, the header starts one; with
   the app's sections under it, a line says there are none, leaving the
   page to them (`AgentAppConversationList`'s `quiet`). A project that

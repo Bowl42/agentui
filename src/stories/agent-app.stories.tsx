@@ -86,6 +86,7 @@ import {
 } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import type { ItemHideBelow } from "@/components/ui/item"
 import { VirtualList } from "@/components/virtual-list"
 import {
   Field,
@@ -4262,9 +4263,11 @@ const factRows: AppConversation[] = [
 function FactsPage({
   density,
   rows = factRows,
+  metaHideBelow,
 }: {
   density?: "default" | "compact"
   rows?: AppConversation[]
+  metaHideBelow?: readonly (ItemHideBelow | undefined)[]
 }) {
   return (
     <AgentApp sidebar={<AgentAppSidebar projects={[]} conversations={[]} />}>
@@ -4273,6 +4276,7 @@ function FactsPage({
         conversations={rows}
         density={density}
         metaAlign={["start", "start", "end", "end"]}
+        metaHideBelow={metaHideBelow}
         href={(target) =>
           "conversation" in target ? `#/c/${target.conversation}` : undefined
         }
@@ -4323,6 +4327,39 @@ export const ProjectPageFacts: Story = {
       getComputedStyle(canvasElement.querySelector("[data-slot=item]")!)
         .borderTopColor
     ).not.toBe("rgba(0, 0, 0, 0)")
+  },
+}
+
+/**
+ * Narrower, the least needed facts go first (`metaHideBelow`): here the
+ * place below a list of 672px ("2xl"), the branch below 768px ("3xl"),
+ * the cost and the time always shown, each column on every row.
+ */
+export const ProjectPageFactsHide: Story = {
+  args: { sidebar: null },
+  render: () => (
+    <div className="w-192">
+      <FactsPage metaHideBelow={["2xl", "3xl"]} />
+    </div>
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    const list = canvasElement.querySelector<HTMLElement>(
+      "[data-slot=item-group]"
+    )!
+    const width = list.getBoundingClientRect().width
+    // Between the two: the place kept, the branch gone.
+    await expect(width).toBeGreaterThanOrEqual(672)
+    await expect(width).toBeLessThan(768)
+    await expect(canvas.getByText("desktop")).toBeVisible()
+    await expect(canvas.getByText("fix/clamp-styles")).not.toBeVisible()
+    await expect(canvas.getByText("$12.40")).toBeVisible()
+    await expect(canvas.getByText("1d")).toBeVisible()
+    // The rest still in their columns, lined up.
+    const columns = factColumns(canvasElement).map((row) =>
+      row.filter((box) => box !== "0-0")
+    )
+    await expect(columns[0]).toHaveLength(3)
+    for (const row of columns) await expect(row).toEqual(columns[0])
   },
 }
 
