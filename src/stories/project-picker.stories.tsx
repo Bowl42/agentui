@@ -502,6 +502,119 @@ export const Details: Story = {
   },
 }
 
+/**
+ * Opened by the app (`open`, `onOpenChange`), e.g. from a shortcut: the
+ * list at once, its search focused; picking closes it, as Escape does.
+ */
+export const Controlled: Story = {
+  render: function Render() {
+    const [value, setValue] = React.useState<string | null>("agentui")
+    const [open, setOpen] = React.useState(false)
+    return (
+      <div className="flex flex-col items-center gap-4">
+        <button type="button" onClick={() => setOpen(true)}>
+          Open from the app
+        </button>
+        <ProjectPicker
+          variant="outline"
+          className="w-72"
+          projects={projects}
+          value={value}
+          onValueChange={setValue}
+          open={open}
+          onOpenChange={setOpen}
+        />
+        <output>{open ? "open" : "closed"}</output>
+      </div>
+    )
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Open from the app" })
+    )
+    const popup = await screen.findByRole("dialog", { name: "Search projects" })
+    await waitFor(() =>
+      expect(
+        within(popup).getByRole("combobox", { name: "Search projects" })
+      ).toHaveFocus()
+    )
+    await userEvent.click(within(popup).getByRole("option", { name: /^docs/ }))
+    await waitFor(() => expect(canvas.getByText("closed")).toBeVisible())
+    await expect(
+      canvas.getByRole("combobox", { name: "Project: docs" })
+    ).toBeVisible()
+    // Its own trigger still opens it, and Escape closes it.
+    await userEvent.click(
+      canvas.getByRole("combobox", { name: "Project: docs" })
+    )
+    await waitFor(() => expect(canvas.getByText("open")).toBeVisible())
+    await userEvent.keyboard("{Escape}")
+    await waitFor(() => expect(canvas.getByText("closed")).toBeVisible())
+  },
+}
+
+/**
+ * Without "No project" (`none={false}`): a project must be picked; till
+ * one is, the trigger says `labels.none`, here "Choose a project".
+ */
+export const NoNone: Story = {
+  render: function Render() {
+    const [value, setValue] = React.useState<string | null>(null)
+    return (
+      <ProjectPicker
+        variant="outline"
+        className="w-72"
+        projects={projects}
+        value={value}
+        onValueChange={setValue}
+        none={false}
+        labels={{ none: "Choose a project" }}
+      />
+    )
+  },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByRole("combobox", {
+      name: "Project: Choose a project",
+    })
+    await userEvent.click(trigger)
+    const popup = await screen.findByRole("dialog", { name: "Search projects" })
+    const options = within(popup).getAllByRole("option")
+    await expect(options.map((option) => option.textContent)).toEqual([
+      "agentui~/src/agentui",
+      "docs~/src/docs",
+    ])
+    await userEvent.click(options[1]!)
+    await expect(
+      await canvas.findByRole("combobox", { name: "Project: docs" })
+    ).toBeVisible()
+  },
+}
+
+/** In groups without "No project": none of the groups offers it. */
+export const NoNoneGroups: Story = {
+  render: function Render() {
+    const [value, setValue] = React.useState<string | null>("alpha")
+    return (
+      <ProjectPicker
+        variant="outline"
+        className="w-72"
+        groups={groupedProjects}
+        value={value}
+        onValueChange={setValue}
+        none={false}
+      />
+    )
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("combobox"))
+    const popup = await screen.findByRole("dialog", { name: "Search projects" })
+    await expect(
+      within(popup).queryByRole("option", { name: /No project/ })
+    ).toBeNull()
+    await expect(within(popup).getAllByRole("option").length).toBeGreaterThan(0)
+  },
+}
+
 export const ChosenLook: Story = {
   play: async ({ canvas }) => {
     await userEvent.click(

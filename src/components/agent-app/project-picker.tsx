@@ -169,6 +169,9 @@ function ProjectPicker({
   loading = false,
   footer,
   selected,
+  none = true,
+  open,
+  onOpenChange,
   variant = "ghost",
   labels: labelsProp,
   className,
@@ -203,6 +206,15 @@ function ProjectPicker({
   loading?: boolean
   /** The app's own content under the list, e.g. a folder browser. */
   footer?: React.ReactNode
+  /**
+   * Whether "No project" is offered (each group's, in groups); without
+   * it, a project must be picked, and the trigger says `labels.none`
+   * till one is.
+   */
+  none?: boolean
+  /** Its list open, the app's: e.g. opened from a shortcut. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   labels?: Partial<ProjectPickerLabels>
   className?: string
 } & (
@@ -269,14 +281,14 @@ function ProjectPicker({
   }
   const flatItems = [
     // Searched by the app, "No project" is not among its results.
-    ...(remote && searched ? [] : [NONE]),
+    ...(!none || (remote && searched) ? [] : [NONE]),
     ...allProjects.map((project) => project.id),
     ...(onAddProject ? [ADD] : []),
   ]
   const groupedItems = groups?.map((item) => ({
     value: item.id,
     items: [
-      noneOf(item.id),
+      ...(none ? [noneOf(item.id)] : []),
       ...item.projects.map((project) => project.id),
       ...(onAddProject ? [addOf(item.id)] : []),
     ],
@@ -295,7 +307,9 @@ function ProjectPicker({
     (pickedProject ? groupOf.get(pickedProject) : undefined) ??
     groupById.get(group ?? "") ??
     groups?.[0]
-  const picked = pickedProject ?? (pickedGroup ? noneOf(pickedGroup.id) : NONE)
+  const picked =
+    pickedProject ??
+    (!none ? null : pickedGroup ? noneOf(pickedGroup.id) : NONE)
   const shown = known
     ? (names.get(known.id) ?? projectNames([known]).get(known.id)!).name
     : labels.none
@@ -433,6 +447,10 @@ function ProjectPicker({
     <Combobox
       items={groupedItems ?? flatItems}
       value={picked}
+      {...(open !== undefined ? { open } : {})}
+      {...(onOpenChange
+        ? { onOpenChange: (next: boolean) => onOpenChange(next) }
+        : {})}
       onValueChange={(next: string | null) => {
         if (next === null) return
         const item = special.get(next)
@@ -470,7 +488,7 @@ function ProjectPicker({
               const item = special.get(id)
               if (item?.add)
                 return [
-                  noneOf(item.group.id),
+                  ...(none ? [noneOf(item.group.id)] : []),
                   ...item.group.projects.map((project) => project.id),
                 ].some((other) => matches(other, normalized))
               return matches(id, normalized)
@@ -503,7 +521,7 @@ function ProjectPicker({
           )
         }
       >
-        {pickedProject === null ? (
+        {pickedProject === null && none ? (
           <HugeiconsIcon icon={FolderRemoveIcon} strokeWidth={2} />
         ) : (
           <HugeiconsIcon icon={Folder01Icon} strokeWidth={2} />
