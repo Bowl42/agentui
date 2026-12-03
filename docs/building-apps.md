@@ -5339,7 +5339,11 @@ fixed after, so a conversation never moves to another project
   "No project" / "Add project…" names, as the trigger is the name alone.
   A project's `detail` (the app's words, e.g. its branch and when it was
   last used, "main · 2h") is small and grey at its row's end, cut short
-  past two fifths of the row. To browse for a folder or type a path,
+  past two fifths of the row. `none={false}` offers no "No project" (in
+  no group): a project must be picked, the trigger saying `labels.none`
+  (e.g. "Choose a project") till one is. `open` and `onOpenChange` open
+  its list from the app, e.g. a shortcut, its search focused. To browse
+  for a folder or type a path,
   `onAddProject` opens a `FolderPicker`, which completes a typed path.
   Once it has started, the
   row is gone, its project in the header; if the app shows more in it
