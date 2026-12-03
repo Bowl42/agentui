@@ -4325,7 +4325,8 @@ function ComposerEditor({
           <div
             aria-hidden
             className={cn(
-              "pointer-events-none absolute inset-x-4 top-3 truncate text-base leading-6 text-subtle-foreground select-none",
+              // Keep the first glyph clear of the caret, including before focus.
+              "pointer-events-none absolute inset-x-4 top-3 truncate ps-1 text-base leading-6 text-subtle-foreground select-none",
               expanded && "inset-x-6 top-5",
               composer.line &&
                 "inset-x-1 top-[calc((--spacing(11)-1lh)/2)] max-sm:top-[calc((--spacing(12)-1lh)/2)]"
