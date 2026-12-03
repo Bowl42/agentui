@@ -640,6 +640,26 @@ export const Default: Story = {
   },
 }
 
+/** The empty editor keeps room for its caret without moving the placeholder. */
+export const EmptyCaret: Story = {
+  play: async ({ canvas }) => {
+    const editor = canvas.getByRole("textbox", { name: "Message" })
+    const placeholderStart = () => {
+      const range = document.createRange()
+      range.selectNodeContents(canvas.getByText("Ask anything"))
+      return range.getBoundingClientRect().left
+    }
+    const start = placeholderStart()
+    await user.click(editor)
+    await type("x")
+    const text = document.createRange()
+    text.selectNodeContents(canvas.getByText("x"))
+    await expect(start).toBeGreaterThan(text.getBoundingClientRect().left)
+    await type("{Backspace}")
+    await waitFor(() => expect(placeholderStart()).toBe(start))
+  },
+}
+
 /** The button changes between Send and Stop without losing focus. */
 export const KeepsFocus: Story = {
   play: async ({ args, canvas }) => {
