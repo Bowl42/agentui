@@ -23,9 +23,21 @@ const projects: AppProject[] = [
   { id: "docs", path: "~/src/docs" },
 ]
 
-function Demo({ onBrowse }: { onBrowse: () => void }) {
+// What the app knows of each: its branch, when it was last used.
+const detailed: AppProject[] = [
+  { ...projects[0]!, detail: "main · 2h" },
+  { ...projects[1]!, detail: "fix/a-very-long-branch-name-for-docs · 3d" },
+]
+
+function Demo({
+  onBrowse,
+  details = false,
+}: {
+  onBrowse: () => void
+  details?: boolean
+}) {
   const [value, setValue] = React.useState<string | null>("agentui")
-  const [items, setItems] = React.useState(projects)
+  const [items, setItems] = React.useState(details ? detailed : projects)
   const [open, setOpen] = React.useState(false)
   const [selected, setSelected] = React.useState<string | null>(null)
   const [tree, setTree] = React.useState(folderTree)
@@ -453,6 +465,43 @@ export const Selected: Story = {
  * step bolder and a grey tick; highlighted, its path still grey, so its
  * fill says only where the keys are.
  */
+/**
+ * Each row's `detail` at its end, small and grey, cut short past two
+ * fifths of the row; read with the row's name.
+ */
+export const Details: Story = {
+  args: { details: true },
+  play: async ({ canvas }) => {
+    await userEvent.click(
+      canvas.getByRole("combobox", { name: "Project: agentui" })
+    )
+    const popup = await screen.findByRole("dialog", { name: "Search projects" })
+    const option = within(popup).getByRole("option", { name: /^agentui/ })
+    await expect(option).toHaveAccessibleName(/~\/src\/agentui main · 2h$/)
+    const detail = option.querySelector<HTMLElement>(
+      "[data-slot=project-picker-detail]"
+    )!
+    // At the row's end, before the tick.
+    const box = option.getBoundingClientRect()
+    const tick = option.lastElementChild!.getBoundingClientRect()
+    await expect(detail.getBoundingClientRect().right).toBeLessThanOrEqual(
+      tick.left
+    )
+    await expect(detail.getBoundingClientRect().right).toBeGreaterThan(
+      box.right - 48
+    )
+    // A long one is cut short, the name keeping its room.
+    const long = within(popup)
+      .getByRole("option", { name: /^docs/ })
+      .querySelector<HTMLElement>("[data-slot=project-picker-detail]")!
+    await expect(long.scrollWidth).toBeGreaterThan(long.clientWidth)
+    await expect(long.getBoundingClientRect().width).toBeLessThanOrEqual(
+      box.width * 0.4 + 1
+    )
+    await userEvent.keyboard("{Escape}")
+  },
+}
+
 export const ChosenLook: Story = {
   play: async ({ canvas }) => {
     await userEvent.click(

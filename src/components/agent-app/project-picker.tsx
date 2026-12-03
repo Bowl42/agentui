@@ -46,6 +46,11 @@ type AppProject = {
   hint?: string
   /** Why it cannot be used now, if it cannot: "The directory is gone". */
   unavailable?: string
+  /**
+   * At the row's end, small and grey, what the app knows of it: e.g. a
+   * branch, when it was last used. The app's words; read with the row.
+   */
+  detail?: React.ReactNode
 }
 
 /** Projects in a labelled place. Project ids must be unique across groups. */
@@ -361,6 +366,19 @@ function ProjectPicker({
               byId.get(id)?.path}
           </span>
         </span>
+        {byId.get(id)?.detail !== undefined &&
+          byId.get(id)?.detail !== null && (
+            // A word of its own in the row's name, after its path.
+            <>
+              {" "}
+              <span
+                data-slot="project-picker-detail"
+                className="ms-auto max-w-2/5 shrink-0 truncate text-xs text-muted-foreground"
+              >
+                {byId.get(id)!.detail}
+              </span>
+            </>
+          )}
       </ComboboxItem>
     )
   }

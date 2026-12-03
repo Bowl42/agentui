@@ -484,6 +484,26 @@ export const Phone: Story = {
 }
 
 /**
+ * On a phone in a native shell whose bar covers the window's bottom
+ * (`--agent-app-inset-bottom`): the dock's foot clears it.
+ */
+export const PhoneShellBar: Story = {
+  ...Phone,
+  beforeEach: () => {
+    const root = document.documentElement.style
+    root.setProperty("--agent-app-inset-bottom", "40px")
+    return () => root.removeProperty("--agent-app-inset-bottom")
+  },
+  play: async ({ canvas }) => {
+    const dialog = await openOverlay(canvas)
+    const dock = dialog.querySelector<HTMLElement>(
+      "[data-slot=viewer-overlay-dock]"
+    )!
+    await expect(getComputedStyle(dock).paddingBottom).toBe("40px")
+  },
+}
+
+/**
  * Marking on a phone: its island on a row of its own over the rest, each
  * whole in the window, not scrolled out of it.
  */
