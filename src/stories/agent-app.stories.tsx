@@ -4338,7 +4338,8 @@ export const ProjectPageFacts: Story = {
 export const ProjectPageFactsHide: Story = {
   args: { sidebar: null },
   render: () => (
-    <div className="w-192">
+    // Room for a scrollbar that takes it (Linux's): between the two.
+    <div className="w-196">
       <FactsPage metaHideBelow={["2xl", "3xl"]} />
     </div>
   ),
