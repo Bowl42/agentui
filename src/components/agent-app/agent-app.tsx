@@ -138,6 +138,8 @@ type SidebarActions = {
 type Layout = {
   /** Narrower than 640px: a phone's layout. */
   phone: boolean
+  /** The main area: where the focus goes from a panel with nowhere else. */
+  main: HTMLElement | null
   /**
    * From 640px, the sidebar folded to the rail for want of room: a sheet
    * past it, opened by the rail's button.
@@ -216,6 +218,7 @@ function useAgentAppLayout(): Layout {
   return (
     layout ?? {
       phone,
+      main: null,
       folded: false,
       railControls: false,
       toggleLabel: "Toggle Sidebar",
@@ -243,17 +246,19 @@ function useAgentAppLayout(): Layout {
 
 /**
  * Where the focus in a closing panel goes: the trigger that opened it
- * (the one clicked, or, opened by the app, one on the page), else the
- * main area; none where the focus is elsewhere.
+ * (the one clicked, or, opened by the app, its `AgentAppPanelTrigger`),
+ * else the main area it is in; none where the focus is elsewhere.
  */
-function returnFrom(element: HTMLElement, opener: HTMLElement | null) {
+function returnFrom(
+  element: HTMLElement,
+  triggers: (HTMLElement | null)[],
+  main: HTMLElement | null
+) {
   if (!element.contains(document.activeElement)) return null
-  const trigger = opener?.isConnected
-    ? opener
-    : document.querySelector<HTMLElement>(
-        `[aria-controls="${CSS.escape(element.id)}"]`
-      )
-  return trigger ?? element.closest<HTMLElement>("#agent-app-main")
+  return (
+    triggers.find((trigger) => trigger?.isConnected) ??
+    (main?.contains(element) ? main : null)
+  )
 }
 
 /** A panel's narrowest in pixels, in an area this wide. */
@@ -732,6 +737,7 @@ function AgentApp({
   }, [hasTitlebar])
   const layout: Layout = {
     phone,
+    main: mainElement,
     folded,
     railControls,
     toggleLabel: labels?.toggleSidebar ?? "Toggle Sidebar",
@@ -1256,6 +1262,8 @@ type PanelState = {
   close: string
   /** Keeps the trigger that last opened or closed it: focus goes back to it. */
   setOpener: (trigger: HTMLElement) => void
+  /** Its `AgentAppPanelTrigger`, as it mounts and goes. */
+  setTrigger: (trigger: HTMLElement | null) => void
   /** It takes the whole area, the main area hidden: only beside it. */
   expanded: boolean
   setExpanded: (expanded: boolean) => void
@@ -1504,6 +1512,14 @@ function AgentAppPanels({
       grows: open && !opening.open ? animates() : opening.grows,
     })
   const opener = React.useRef<HTMLElement | null>(null)
+  // Its trigger on the page (AgentAppPanelTrigger), registered as it
+  // mounts, a new one too (the page's header mounted again); the one
+  // there while open is kept as well: with its bar in the titlebar, it
+  // is not on the page.
+  const trigger = React.useRef<HTMLElement | null>(null)
+  const setTrigger = React.useCallback((element: HTMLElement | null) => {
+    trigger.current = element
+  }, [])
   // Expanded until it closes.
   const [expandedState, setExpanded] = React.useState(false)
   if (!open && expandedState) setExpanded(false)
@@ -1536,6 +1552,7 @@ function AgentAppPanels({
       title,
       close,
       setOpener: (trigger: HTMLElement) => (opener.current = trigger),
+      setTrigger,
       expanded,
       setExpanded,
       expand,
@@ -1554,6 +1571,7 @@ function AgentAppPanels({
       collapse,
       place,
       bar,
+      setTrigger,
     ]
   )
   // Beside, the panel goes as it closes, and the focus in it (its close
@@ -1562,14 +1580,14 @@ function AgentAppPanels({
   // between its places, the focus moves with the content.
   const returnTo = React.useRef<HTMLElement | null>(null)
   const asideElement = React.useRef<HTMLElement | null>(null)
-  // A trigger on the page, found while open: closed, it no longer says
-  // it controls the panel.
   const controller = React.useRef<HTMLElement | null>(null)
   React.useLayoutEffect(() => {
-    if (open)
-      controller.current = document.querySelector<HTMLElement>(
-        `[aria-controls="${CSS.escape(id)}"]`
-      )
+    if (open) controller.current = trigger.current
+  })
+  const { main } = layout
+  const mainNow = React.useRef(main)
+  React.useLayoutEffect(() => {
+    mainNow.current = main
   })
   const aside = React.useCallback((element: HTMLElement | null) => {
     asideElement.current = element
@@ -1578,8 +1596,11 @@ function AgentAppPanels({
       asideElement.current = null
       // Still on the page, as it goes.
       returnTo.current =
-        returnFrom(element, opener.current ?? controller.current) ??
-        returnTo.current
+        returnFrom(
+          element,
+          [opener.current, trigger.current, controller.current],
+          mainNow.current
+        ) ?? returnTo.current
     }
   }, [])
   // The titlebar's place for its bar, while it had it.
@@ -1620,7 +1641,8 @@ function AgentAppPanels({
     if (inside)
       returnTo.current = returnFrom(
         element!,
-        opener.current ?? controller.current
+        [opener.current, trigger.current, controller.current],
+        main
       )
     const lost =
       inside ||
@@ -1631,16 +1653,12 @@ function AgentAppPanels({
     // there).
     if (!open && barWas.current) {
       barWas.current = null
-      if (lost)
-        returnTo.current =
-          document.querySelector<HTMLElement>(
-            `[data-agent-app-panel-trigger="${CSS.escape(id)}"]`
-          ) ?? returnTo.current
+      if (lost) returnTo.current = trigger.current ?? returnTo.current
     }
     const to = returnTo.current
     returnTo.current = null
     if (!open && to?.isConnected && lost) to.focus({ preventScroll: true })
-  }, [open, place, id])
+  }, [open, place, main])
 
   // The panel's content too: rendered once, into an element of its own,
   // which goes where the panel is, beside or in a sheet.
@@ -2143,6 +2161,8 @@ function AgentAppPanelTrigger({
   ...props
 }: React.ComponentProps<typeof Button>) {
   const panel = React.useContext(PanelContext)
+  // Registered with its panel, which gives the focus back to it.
+  const register = panel?.setTrigger
   // Its bar in the titlebar, the bar's close button is it, at the same
   // place: the window's end.
   if (!panel || panel.bar) return null
@@ -2151,6 +2171,7 @@ function AgentAppPanelTrigger({
       <TooltipTrigger
         render={
           <Button
+            ref={register}
             variant="ghost"
             size="icon-sm"
             data-agent-app-panel-trigger={panel.id}
