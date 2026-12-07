@@ -187,11 +187,11 @@ type Region = {
 /**
  * One set of document listeners for every `SelectionActions`, however
  * many answers a conversation has: attached with the first, detached
- * with the last. A change of selection finds its region by the DOM
- * (`closest`), so only that one, and the one shown before, does work or
- * renders.
+ * with the last. A change of selection finds its region, the innermost
+ * one it starts in, so only that one, and the one shown before, does
+ * work or renders.
  */
-const regions = new WeakMap<Element, Region>()
+const regions = new Set<Region>()
 let mounted = 0
 let shown: Region | null = null
 /** Escape hid the toolbar; it stays hidden until the selection changes. */
@@ -205,14 +205,17 @@ let timer = 0
 let coarse: MediaQueryList | null = null
 
 function regionOf(node: Node | null) {
-  const element = node instanceof Element ? node : node?.parentElement
-  let at = element?.closest("[data-slot=selection-actions]")
-  while (at) {
-    const region = regions.get(at)
-    if (region) return region
-    at = at.parentElement?.closest("[data-slot=selection-actions]")
-  }
-  return null
+  let found: Region | null = null
+  if (!node) return found
+  // The ones it is in are nested on the page, however they are in the
+  // React tree (a portal): the innermost is inside all the others.
+  for (const region of regions)
+    if (
+      region.element.contains(node) &&
+      (!found || found.element.contains(region.element))
+    )
+      found = region
+  return found
 }
 
 function hideShown() {
@@ -327,14 +330,14 @@ const listeners = [
 ] as const
 
 function register(region: Region) {
-  regions.set(region.element, region)
+  regions.add(region)
   if (mounted++ === 0) {
     coarse = window.matchMedia("(pointer: coarse)")
     for (const [type, listener, capture] of listeners)
       document.addEventListener(type, listener as EventListener, capture)
   }
   return () => {
-    regions.delete(region.element)
+    regions.delete(region)
     if (shown === region) shown = null
     if (--mounted > 0) return
     cancel()
