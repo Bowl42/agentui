@@ -839,10 +839,9 @@ function AgentRequestReview({
   const [active, setActive] = React.useState(0)
   const at = Math.min(active, Math.max(0, items.length - 1))
   const list = React.useRef<HTMLDivElement>(null)
-  const rowAt = (index: number) =>
-    list.current?.querySelectorAll<HTMLElement>(
-      "[data-slot=agent-request-review-item]"
-    )[index]
+  // Its rows, by index, as they render: the keys move between them.
+  const rows = React.useRef<(HTMLElement | null)[]>([])
+  const rowAt = (index: number) => rows.current[index]
   const viewport = useVisualViewport()
   const [watch, overflows] = useOverflow<HTMLDivElement>()
   const setList = React.useCallback(
@@ -996,6 +995,9 @@ function AgentRequestReview({
               // Named by its title, described by its facts.
               aria-labelledby={titleId(index)}
               aria-describedby={meta ? metaId(index) : undefined}
+              ref={(element) => {
+                rows.current[index] = element
+              }}
               tabIndex={index === at ? 0 : -1}
               data-slot="agent-request-review-item"
               data-checked={isChosen || undefined}
