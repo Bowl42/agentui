@@ -1544,13 +1544,28 @@ export const HoldEndThenScroll: Story = {
 /**
  * A long conversation shows its latest messages and loads earlier ones on
  * request, so the scroller has a bounded number of messages to track.
+ * `beside`: the button is the pane's, beside the `MessageScroller` in its
+ * provider, not in it.
  */
-function Earlier() {
+function Earlier({ beside = false }: { beside?: boolean }) {
   const step = 20
   const [from, setFrom] = React.useState(history.length - step)
   const [loading, setLoading] = React.useState(false)
+  const load = from > 0 && (
+    <MessageScrollerLoadEarlier
+      loading={loading}
+      onClick={() => {
+        // As a request for them takes a while.
+        setLoading(true)
+        setTimeout(() => {
+          setFrom((index) => Math.max(0, index - step))
+          setLoading(false)
+        }, 400)
+      }}
+    />
+  )
   return (
-    <div className="flex h-120 w-md max-w-full flex-col overflow-hidden rounded-xl border">
+    <div className="relative flex h-120 w-md max-w-full flex-col overflow-hidden rounded-xl border">
       <MessageScrollerProvider autoScroll>
         <MessageScroller>
           <MessageScrollerViewport aria-label="Conversation">
@@ -1577,21 +1592,10 @@ function Earlier() {
               ))}
             </MessageScrollerContent>
           </MessageScrollerViewport>
-          {from > 0 && (
-            <MessageScrollerLoadEarlier
-              loading={loading}
-              onClick={() => {
-                // As a request for them takes a while.
-                setLoading(true)
-                setTimeout(() => {
-                  setFrom((index) => Math.max(0, index - step))
-                  setLoading(false)
-                }, 400)
-              }}
-            />
-          )}
+          {!beside && load}
           <MessageScrollerButton />
         </MessageScroller>
+        {beside && load}
       </MessageScrollerProvider>
     </div>
   )
@@ -1644,6 +1648,39 @@ export const LoadEarlier: Story = {
     await expect(viewport.scrollTop).toBeGreaterThan(0)
     // Scrolled past the start now, it hides, and the focus goes on to the
     // viewport.
+    await waitFor(() => expect(load).toHaveAttribute("data-active", "false"))
+    await expect(viewport).toHaveFocus()
+  },
+}
+
+/**
+ * The button rendered beside the `MessageScroller`, in its provider (an
+ * app's pane floating its own controls over the conversation), hands the
+ * focus to that scroller's viewport too once the earlier messages came in:
+ * it looked for the viewport in the scroller around it, found none, and
+ * the focus fell to the page.
+ */
+export const LoadEarlierBesideTheScroller: Story = {
+  render: () => <Earlier beside />,
+  play: async ({ canvas, canvasElement }) => {
+    const viewport = canvas.getByRole("region", { name: "Conversation" })
+    const load = canvasElement.querySelector<HTMLElement>(
+      "[data-slot=message-scroller-load-earlier]"
+    )!
+    await expect(load.closest("[data-slot=message-scroller]")).toBeNull()
+    await still(viewport, () => load.dataset.active)
+    viewport.dispatchEvent(
+      new WheelEvent("wheel", { bubbles: true, deltaY: -300 })
+    )
+    viewport.scrollTop = 0
+    await waitFor(() => expect(load).toHaveAttribute("data-active", "true"))
+    await still(viewport)
+
+    const button = canvas.getByRole("button", {
+      name: "Load earlier messages",
+    })
+    await userEvent.click(button)
+    await expect(button).toHaveFocus()
     await waitFor(() => expect(load).toHaveAttribute("data-active", "false"))
     await expect(viewport).toHaveFocus()
   },

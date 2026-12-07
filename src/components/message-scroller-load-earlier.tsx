@@ -6,6 +6,7 @@ import { cn } from "cn"
 import { FloatingButton } from "@/components/floating-button"
 import { useMessageScrollerScrollable } from "@/components/ui/message-scroller"
 import { Spinner } from "@/components/ui/spinner"
+import { useMessageScrollerElements } from "@/lib/message-scroller-primitive"
 
 /**
  * Loads the messages before those a long conversation shows, so the
@@ -13,7 +14,8 @@ import { Spinner } from "@/components/ui/spinner"
  * a `MessageScroller`, shown while the reader is at the start, or while
  * they load. The app loads them in `onClick` and sets `loading` until they
  * are there; the scroller keeps the messages in view where they are as
- * they come in above. Render it only while there are earlier ones.
+ * they come in above. Render it only while there are earlier ones, in the
+ * `MessageScroller` or beside it in its `MessageScrollerProvider`.
  */
 function MessageScrollerLoadEarlier({
   loading = false,
@@ -30,6 +32,7 @@ function MessageScrollerLoadEarlier({
   loadingLabel?: React.ReactNode
 }) {
   const { start } = useMessageScrollerScrollable()
+  const scroller = useMessageScrollerElements()
   const active = !start || loading
   const button = React.useRef<HTMLButtonElement | null>(null)
   const setRef = React.useCallback(
@@ -46,11 +49,8 @@ function MessageScrollerLoadEarlier({
   React.useEffect(() => {
     const node = button.current
     if (active || !node || document.activeElement !== node) return
-    node
-      .closest("[data-slot=message-scroller]")
-      ?.querySelector<HTMLElement>("[data-slot=message-scroller-viewport]")
-      ?.focus({ preventScroll: true })
-  }, [active])
+    scroller.viewport()?.focus({ preventScroll: true })
+  }, [active, scroller])
 
   return (
     <FloatingButton

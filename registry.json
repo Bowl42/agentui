@@ -1350,7 +1350,7 @@
       "name": "message-scroller-load-earlier",
       "type": "registry:component",
       "title": "Message Scroller Load Earlier",
-      "description": "Loads the messages before those a long conversation shows: a button floating at the top of a MessageScroller, shown while the reader is at the start or while they load, with a spinner and no second load while they do; hidden once they came in above, it hands the focus to the viewport.",
+      "description": "Loads the messages before those a long conversation shows: a button floating at the top of a MessageScroller, shown while the reader is at the start or while they load, with a spinner and no second load while they do; hidden once they came in above, it hands the focus to its scroller's viewport, which it has from the MessageScrollerProvider, so it does so rendered beside the MessageScroller too (it looked for the viewport in the scroller around it, and the focus fell to the page).",
       "dependencies": ["cn"],
       "registryDependencies": [
         "Bowl42/agentui/floating-button",
