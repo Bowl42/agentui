@@ -414,6 +414,19 @@ type MessageScrollerContextValue = {
   userScrollIntent: () => void
   viewportRef: React.RefObject<HTMLDivElement | null>
   visibilityStore: MessageScrollerVisibilityStore
+  elements: MessageScrollerElements
+}
+
+// agentui: the scroller's elements and its messages' by id, for a part
+// beside the viewport (a map of the conversation) to measure and focus,
+// found through the provider instead of queried in the DOM.
+type MessageScrollerElements = {
+  viewport: () => HTMLElement | null
+  content: () => HTMLElement | null
+  /** A MessageScrollerItem's element by its messageId, while mounted. */
+  message: (messageId: string) => HTMLElement | null
+  /** Calls `listener` as messages are registered or removed. */
+  subscribe: (listener: () => void) => () => void
 }
 
 // Initial MessageScrollerScrollable before measurement. Stable reference for the
@@ -1508,6 +1521,20 @@ function useMessageScrollerController({
     handledScrollAnchorsRef,
   } = refs
 
+  // agentui: told of messages registered or removed, for `elements`.
+  const [messageListeners] = React.useState(() => new Set<() => void>())
+  const [elements] = React.useState<MessageScrollerElements>(() => ({
+    viewport: () => viewportRef.current,
+    content: () => contentRef.current,
+    message: (messageId) => messageElementsRef.current.get(messageId) ?? null,
+    subscribe: (listener) => {
+      messageListeners.add(listener)
+      return () => {
+        messageListeners.delete(listener)
+      }
+    },
+  }))
+
   const previousDefaultScrollPositionRef = React.useRef(defaultScrollPosition)
 
   if (previousDefaultScrollPositionRef.current !== defaultScrollPosition) {
@@ -2246,6 +2273,7 @@ function useMessageScrollerController({
           schedulePendingScrollToMessageFlush()
         }
 
+        for (const listener of messageListeners) listener()
         return
       }
 
@@ -2258,9 +2286,15 @@ function useMessageScrollerController({
         visibilityObserverRef.current?.unobserve(removedElement)
         observeRowSize(removedElement, false)
         scheduleVisibilitySync()
+        for (const listener of messageListeners) listener()
       }
     },
-    [observeRowSize, schedulePendingScrollToMessageFlush, scheduleVisibilitySync]
+    [
+      messageListeners,
+      observeRowSize,
+      schedulePendingScrollToMessageFlush,
+      scheduleVisibilitySync,
+    ]
   )
 
   // agentui: whether a pointer is held down in the viewport (on its
@@ -2415,8 +2449,10 @@ function useMessageScrollerController({
       userScrollIntent,
       viewportRef,
       visibilityStore,
+      elements,
     }),
     [
+      elements,
       handleContentChange,
       handleResize,
       holdPlace,
@@ -2543,6 +2579,12 @@ function useMessageScroller() {
     }),
     [scrollToEnd, scrollToMessage, scrollToStart]
   )
+}
+
+// agentui: the scroller's elements, through the provider (see
+// MessageScrollerElements).
+function useMessageScrollerElements() {
+  return useMessageScrollerContext().elements
 }
 
 function useMessageScrollerScrollable() {
@@ -2994,12 +3036,14 @@ const MessageScroller = {
 export {
   MessageScroller,
   useMessageScroller,
+  useMessageScrollerElements,
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,
 }
 
 export type {
   MessageScrollerDefaultScrollPosition,
+  MessageScrollerElements,
   MessageScrollerScrollAlign,
   MessageScrollerScrollOptions,
   MessageScrollerScrollable,
