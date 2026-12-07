@@ -1,4 +1,5 @@
 import * as React from "react"
+import { createPortal } from "react-dom"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import {
   expect,
@@ -288,4 +289,166 @@ export const ManyRegions: Story = {
       screen.getAllByRole("toolbar", { name: "Selection actions" })
     ).toHaveLength(1)
   },
+}
+
+/**
+ * An app's own `data-slot` on a region, e.g. to style its answers, does
+ * not lose it the toolbar: a region is found by what it is, not by an
+ * attribute the app can replace.
+ */
+export const OwnDataSlot: Story = {
+  render: (args) => (
+    <div className="mx-auto max-w-2xl p-8">
+      <SelectionActions
+        data-slot="answer"
+        data-testid="answer"
+        actions={<SelectionQuote onQuote={args.onQuote} />}
+      >
+        <p>An answer the app marks as its own.</p>
+      </SelectionActions>
+    </div>
+  ),
+  play: async ({ canvas, args }) => {
+    select(canvas.getByTestId("answer").querySelector("p")!)
+    await opened()
+    await userEvent.click(
+      within(toolbar()).getByRole("button", { name: "Quote" })
+    )
+    await expect(args.onQuote).toHaveBeenCalledWith({
+      text: "An answer the app marks as its own.",
+      range: expect.any(Range),
+    })
+  },
+}
+
+function Nested({
+  disabled,
+  onQuote,
+}: {
+  disabled: boolean
+  onQuote: (selection: SelectionActionsSelection) => void
+}) {
+  return (
+    <div className="mx-auto max-w-2xl p-8">
+      <SelectionActions
+        actions={<SelectionAction onAction={() => {}}>Outer</SelectionAction>}
+      >
+        <p data-testid="outer">The summary around it.</p>
+        <SelectionActions
+          disabled={disabled}
+          actions={<SelectionQuote onQuote={onQuote} />}
+        >
+          <p data-testid="inner">The answer inside it.</p>
+        </SelectionActions>
+      </SelectionActions>
+    </div>
+  )
+}
+
+/**
+ * A region in a region, e.g. a quoted answer in a summary: a selection
+ * gets the innermost one's actions.
+ */
+export const NestedRegions: Story = {
+  render: (args) => <Nested disabled={false} onQuote={args.onQuote} />,
+  play: async ({ canvas }) => {
+    select(canvas.getByTestId("inner"))
+    await opened()
+    await expect(
+      within(toolbar()).getByRole("button", { name: "Quote" })
+    ).toBeVisible()
+    await expect(
+      within(toolbar()).queryByRole("button", { name: "Outer" })
+    ).toBeNull()
+    select(canvas.getByTestId("outer"))
+    await waitFor(() =>
+      expect(
+        within(toolbar()).getByRole("button", { name: "Outer" })
+      ).toBeVisible()
+    )
+  },
+}
+
+/** A disabled inner region leaves its selection to the one around it. */
+export const NestedDisabled: Story = {
+  render: (args) => <Nested disabled onQuote={args.onQuote} />,
+  play: async ({ canvas }) => {
+    select(canvas.getByTestId("inner"))
+    await opened()
+    await expect(
+      within(toolbar()).getByRole("button", { name: "Outer" })
+    ).toBeVisible()
+    await expect(
+      within(toolbar()).queryByRole("button", { name: "Quote" })
+    ).toBeNull()
+  },
+}
+
+function Portalled({
+  deep,
+  onQuote,
+}: {
+  deep: boolean
+  onQuote: (selection: SelectionActionsSelection) => void
+}) {
+  const [host, setHost] = React.useState<HTMLDivElement | null>(null)
+  const outer = (
+    <SelectionActions
+      actions={<SelectionAction onAction={() => {}}>Outer</SelectionAction>}
+    >
+      <p>The page around it.</p>
+      <div ref={setHost} />
+    </SelectionActions>
+  )
+  return (
+    <div className="mx-auto max-w-2xl p-8">
+      {deep ? (
+        <SelectionActions
+          actions={<SelectionAction onAction={() => {}}>Page</SelectionAction>}
+        >
+          {outer}
+        </SelectionActions>
+      ) : (
+        outer
+      )}
+      {host
+        ? createPortal(
+            <SelectionActions actions={<SelectionQuote onQuote={onQuote} />}>
+              <p data-testid="portalled">An answer rendered into it.</p>
+            </SelectionActions>,
+            host
+          )
+        : null}
+    </div>
+  )
+}
+
+const portalledWins = async (canvas: ReturnType<typeof within>) => {
+  select(canvas.getByTestId("portalled"))
+  await opened()
+  await expect(
+    within(toolbar()).getByRole("button", { name: "Quote" })
+  ).toBeVisible()
+  await expect(
+    within(toolbar()).queryByRole("button", { name: "Outer" })
+  ).toBeNull()
+}
+
+/**
+ * A region portalled into another from elsewhere in the tree: the one
+ * inside the other on the page wins.
+ */
+export const PortalledRegion: Story = {
+  render: (args) => <Portalled deep={false} onQuote={args.onQuote} />,
+  play: ({ canvas }) => portalledWins(canvas),
+}
+
+/**
+ * The same with the region around it in a region of its own, so it is
+ * deeper in the React tree than the one portalled into it: the page still
+ * decides.
+ */
+export const PortalledIntoNested: Story = {
+  render: (args) => <Portalled deep onQuote={args.onQuote} />,
+  play: ({ canvas }) => portalledWins(canvas),
 }
