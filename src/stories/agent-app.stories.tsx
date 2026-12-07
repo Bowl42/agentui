@@ -2618,6 +2618,72 @@ export const PanelWithoutTrigger: Story = {
   },
 }
 
+/** A page keyed by its conversation: another one mounts a new header. */
+function PanelOverConversations() {
+  const [open, setOpen] = React.useState(false)
+  return (
+    <AgentApp sidebar={<AgentAppSidebar projects={[]} conversations={[]} />}>
+      <AgentAppPanels
+        title="Files"
+        panel={<p className="p-4 text-sm">vite.config.ts</p>}
+        open={open}
+        onOpenChange={setOpen}
+      >
+        <Conversations />
+      </AgentAppPanels>
+    </AgentApp>
+  )
+}
+
+function Conversations() {
+  const [conversation, setConversation] = React.useState(0)
+  const titles = ["Fix the slow deploy", "Update the README"]
+  return (
+    <React.Fragment key={conversation}>
+      <AgentAppHeader
+        title={titles[conversation]}
+        actions={<AgentAppPanelTrigger />}
+      />
+      <div className="p-4">
+        <Button
+          variant="outline"
+          onClick={() => setConversation((at) => (at + 1) % 2)}
+        >
+          Next conversation
+        </Button>
+      </div>
+    </React.Fragment>
+  )
+}
+
+/**
+ * Opened by its trigger, then another conversation shown (its header,
+ * and the trigger in it, new): closed, the panel gives focus to the
+ * trigger there now, not to the main area.
+ */
+export const PanelTriggerRemounted: Story = {
+  args: { sidebar: null },
+  render: () => <PanelOverConversations />,
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Files" }))
+    const panel = await canvas.findByRole("complementary", { name: "Files" })
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Next conversation" })
+    )
+    await expect(
+      canvas.getByRole("heading", { name: "Update the README" })
+    ).toBeVisible()
+    await userEvent.click(within(panel).getByRole("button", { name: "Close" }))
+    await waitFor(() =>
+      expect(canvas.queryByRole("complementary", { name: "Files" })).toBeNull()
+    )
+    const trigger = within(canvas.getByRole("banner")).getByRole("button", {
+      name: "Files",
+    })
+    await expect(trigger).toHaveFocus()
+  },
+}
+
 /**
  * The sidebar's edge: dragged, it makes the sidebar wider or narrower, and
  * the app is told the width to keep; clicked, it closes and opens it. By

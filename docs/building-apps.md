@@ -5533,7 +5533,7 @@ window-controls-overlay` does by itself): the window's own buttons
   in the header's `actions` opens and closes it; the app may open it
   itself (a file the agent wrote) and keeps whether it is open, e.g.
   closed where it has nothing to show. Closed with focus in it, focus
-  goes back to the trigger, or, with none, to the main area. To keep its width, save what
+  goes back to the trigger that opened it or its `AgentAppPanelTrigger`, or, with none, to the main area. To keep its width, save what
   `onSizeChange` gives (pixels) and pass it back as `defaultSize`: it
   is read as the panel opens, so a new one while it is open waits for
   the next time. Its handle is named by its title (`labels.resize`).
