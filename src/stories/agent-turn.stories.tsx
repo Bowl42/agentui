@@ -605,7 +605,7 @@ export const SteerAsUserMessage: Story = {
         type: "steer",
         id: "steer:many",
         content: Array.from(
-          { length: 9 },
+          { length: 12 },
           (_, line) => `Step ${line + 1}: keep the public API unchanged.`
         ).join("\n"),
         duration: "12s",
@@ -637,7 +637,7 @@ export const SteerAsUserMessage: Story = {
     await userEvent.click(
       within(steer).getByRole("button", { name: "Show all" })
     )
-    await waitFor(() => expect(content.clientHeight).toBe(9 * 28))
+    await waitFor(() => expect(content.clientHeight).toBe(12 * 28))
   },
 }
 

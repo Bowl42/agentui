@@ -71,7 +71,9 @@ const barButton =
 /**
  * Content cut to a number of lines, fading out, with a row under it: a
  * button that shows it all, how long it is, and the app's `actions`
- * (copy, open in a reader). Open and scrolled past its start, a bar at
+ * (copy, open in a reader). Cut only when it has at least twice as many,
+ * so opening it always at least doubles what was shown: a message a line
+ * or two over shows whole, not cut to hide what its row would take. Open and scrolled past its start, a bar at
  * the top says whose it is (`title`), how far the reader is and closes
  * it again, keeping its start in view. The row is there only when there
  * is more; all of the content stays in the page, for screen readers,
@@ -91,7 +93,7 @@ function Clamp({
   onFocusCapture,
   ...props
 }: Omit<React.ComponentProps<"div">, "title"> & {
-  /** The lines shown while it is closed. */
+  /** The lines shown while it is closed; cut from twice as many. */
   lines?: number
   open?: boolean
   defaultOpen?: boolean
@@ -174,8 +176,8 @@ function Clamp({
       // open and close as it scrolls in and out of view.
       if (width === 0) return
       const total = Math.round(element.scrollHeight / lineHeight(element))
-      if (total > lines) longAt.current = width
-      // Fitting only once wider than where it did not, it stays long: being
+      if (total >= lines * 2) longAt.current = width
+      // Short only once wider than where it was long, it stays long: being
       // long may be what widened it (a bubble a little wider when cut), and
       // the two would take turns every frame.
       else if (longAt.current === null || width <= longAt.current)
