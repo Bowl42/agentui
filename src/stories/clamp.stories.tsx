@@ -29,6 +29,9 @@ const log = `The deploy got slow this week. Here is the end of the build log:
 [12:01:03] transforming (412) src/routes/index.tsx
 [12:01:09] transforming (1931) src/components/chart.tsx
 [12:01:14] ✓ 4120 modules transformed.
+[12:01:15] rendering chunks (38)...
+[12:01:17] computing gzip size (38)...
+[12:01:18] dist/index.html  0.46 kB
 [12:05:02] optimizing images (212)...
 [12:05:03] ✓ built in 4m 1s
 
@@ -224,7 +227,8 @@ export const WiderWhenLong: Story = {
       return Math.round(probe.scrollHeight / 20)
     }
     let count = 1
-    while (!(linesAt(count, 300) > 6 && linesAt(count, 340) <= 6)) count++
+    // Cut from twice its 6 lines.
+    while (!(linesAt(count, 300) >= 12 && linesAt(count, 340) < 12)) count++
     probe.remove()
 
     let turns = 0
@@ -250,6 +254,37 @@ export const WiderWhenLong: Story = {
   },
 }
 
+const numbered = (count: number) =>
+  Array.from({ length: count }, (_, line) => `Line ${line + 1}`).join("\n")
+
+/**
+ * A text a few lines over shows whole, with no row: cut, it would hide
+ * about what its row takes. Twice its lines or more, it is cut.
+ */
+export const CutFromTwice: Story = {
+  render: (args) => (
+    <div className="flex flex-col gap-4 leading-5 whitespace-pre-wrap">
+      <Clamp {...args}>{numbered(11)}</Clamp>
+      <Clamp {...args}>{numbered(12)}</Clamp>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const [over, twice] = Array.from(
+      canvasElement.querySelectorAll<HTMLElement>("[data-slot=clamp]")
+    )
+    await waitFor(() =>
+      expect(
+        twice!.querySelector("[data-slot=clamp-footer]")
+      ).toBeInTheDocument()
+    )
+    // Six lines of 20px.
+    await expect(content(twice!).offsetHeight).toBe(120)
+    // All eleven, and no row.
+    await expect(content(over!).offsetHeight).toBe(220)
+    await expect(over!.querySelector("[data-slot=clamp-footer]")).toBeNull()
+  },
+}
+
 /** Its height as the content first lays out, before any frame is painted. */
 function FirstHeight({ found }: { found: (height: number) => void }) {
   const ref = React.useRef<HTMLSpanElement>(null)
@@ -270,7 +305,7 @@ export const CutAsItMounts: Story = {
   render: (args) => (
     <div className="leading-5">
       <Clamp {...args}>
-        {Array.from({ length: 40 }, (_, line) => `Line ${line + 1}`).join("\n")}
+        {numbered(40)}
         <FirstHeight found={(height) => (firstHeight = height)} />
       </Clamp>
     </div>
