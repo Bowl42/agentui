@@ -24,6 +24,7 @@ import {
 } from "streamdown"
 
 import { CopyButton, type CopyData } from "@/components/copy-button"
+import { useRegisterHeading } from "@/hooks/use-headings"
 import {
   defaultLongTextLabels,
   LongRun,
@@ -1122,13 +1123,49 @@ function Item({ className, children, ...props }: ElementProps<"li">) {
   )
 }
 
+/** Inside the footnotes: their headings are not the answer's own. */
+const FootnotesContext = React.createContext(false)
+
+/** Whether a node of the tree has a class. */
+function hasClass(node: MarkdownNode | undefined, name: string) {
+  return !!node && mathClasses(node).includes(name)
+}
+
+/**
+ * A heading's words, as an outline lists them: a formula its TeX, not
+ * KaTeX's three copies of it (MathML, its annotation and the drawing),
+ * and a footnote's mark left out, its number not one of the words.
+ */
+function headingText(node: MarkdownNode): string {
+  if (node.tagName === "markdown-math")
+    return String(mathProperty(node, "dataTex") ?? "")
+  if (mathProperty(node, "dataFootnoteRef") !== undefined) return ""
+  return node.value ?? (node.children ?? []).map(headingText).join("")
+}
+
 const heading = (Tag: "h1" | "h2" | "h3" | "h4" | "h5" | "h6", size: string) =>
   function MarkdownHeading(all: ElementProps<typeof Tag>) {
     const { headingOffset: offset } = React.useContext(MarkdownContext)
+    const inFootnotes = React.useContext(FootnotesContext)
     const level = Number(Tag.slice(1))
-    const { className, ...props } = domProps(all)
+    const { className, ref, ...props } = domProps(all)
+    const node = all.node as MarkdownNode | undefined
+    // Registered from the tree, for an outline or a conversation's map
+    // to find without reading the page; not the hidden or footnotes'.
+    const element = React.useRef<HTMLHeadingElement | null>(null)
+    useRegisterHeading(
+      element,
+      node ? headingText(node).trim() : "",
+      level,
+      inFootnotes || hasClass(node, "sr-only")
+    )
     return (
       <Tag
+        ref={(value: HTMLHeadingElement | null) => {
+          element.current = value
+          if (typeof ref === "function") return ref(value)
+          if (ref) ref.current = value
+        }}
         data-streamdown={`heading-${Tag.slice(1)}`}
         aria-level={offset > 0 ? Math.min(level + offset, 6) : undefined}
         // Jumped to (an outline), it stays clear of a bar over it, and
@@ -1525,13 +1562,15 @@ const components: Components = {
   ),
   // The footnotes are the answer's sources, under a rule.
   section: ({ className, ...props }) => (
-    <Section
-      className={cn(
-        "border-t pt-2 text-xs text-muted-foreground [&>ol]:list-none [&>ol]:ps-0 [&>ol]:[counter-reset:source]",
-        className
-      )}
-      {...props}
-    />
+    <FootnotesContext.Provider value={"data-footnotes" in props}>
+      <Section
+        className={cn(
+          "border-t pt-2 text-xs text-muted-foreground [&>ol]:list-none [&>ol]:ps-0 [&>ol]:[counter-reset:source]",
+          className
+        )}
+        {...props}
+      />
+    </FootnotesContext.Provider>
   ),
   thead: ({ className, ...props }) => (
     <thead
