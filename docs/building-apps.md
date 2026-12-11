@@ -2487,8 +2487,10 @@ decides either way.
   button by it. Return a promise to show "Saving…" until it settles; a
   rejection says it failed, the button there to try again.
 - No models at all says "No models yet"; a search with none, "No models
-  found". `error` (with `onRetry`) is a row under the list with Retry;
-  what it has stays listed.
+  found". A page with no groups at all, as a main page whose models are
+  all on `pages`, is that line with no rail or search, and
+  `customInput`'s field under it if set. `error` (with `onRetry`) is a
+  row under the list with Retry; what it has stays listed.
 
 #### Scopes, places and sections
 
