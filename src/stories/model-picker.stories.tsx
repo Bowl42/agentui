@@ -1967,15 +1967,32 @@ export const PageChange: Story = {
 }
 
 /**
- * No groups on the main page, every model on a page: no empty rail or
- * search, "No models yet" with the id field under it, and the popup kept
- * wide so the page's rail is not squeezed.
+ * No groups on the main page, every model on a page (loaded when opened):
+ * no empty rail or search, "No models yet" with the id field under it,
+ * and the popup kept wide from open so the page's rail is not squeezed
+ * and does not jump when its groups arrive.
  */
 export const OnlyOnAPage: Story = {
   args: {
     groups: [],
-    pages: [machine],
     customInput: true,
+    onPageChange: fn(),
+  },
+  render: function OnlyOnAPageDemo(args) {
+    const [loaded, setLoaded] = React.useState(false)
+    const lazyPage: ModelPickerPage = loaded
+      ? machine
+      : { ...machine, groups: [], loading: true }
+    return (
+      <Demo
+        {...args}
+        pages={[lazyPage]}
+        onPageChange={(page) => {
+          args.onPageChange?.(page)
+          if (page === "desktop") setLoaded(true)
+        }}
+      />
+    )
   },
   play: async ({ canvas, args }) => {
     await userEvent.click(canvas.getByRole("button", { name: /^Model: / }))
@@ -1989,6 +2006,7 @@ export const OnlyOnAPage: Story = {
     ).toBeNull()
     const field = screen.getByRole("textbox", { name: "Another model's id" })
     await expect(field).toBeVisible()
+    // Wide from open, even while the page's groups have not loaded yet.
     await expect(Math.round(dialog.getBoundingClientRect().width)).toBe(480)
     await userEvent.click(screen.getByRole("button", { name: /^Desktop/ }))
     const rail = await screen.findByRole("tablist", { name: "Model groups" })

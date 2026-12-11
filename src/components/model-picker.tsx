@@ -1451,21 +1451,26 @@ function ModelPicker({
     (groups.length === 0 && !busy && (!scoped || subPage !== undefined)) ||
     (all.length <= searchFrom && !onCustomModel && !scoped)
   // The popup's width and first focus: its main page's; kept wide where a
-  // page of `pages` has groups to show in a rail.
+  // page of `pages` has groups to show in a rail (or may load them).
   const mainSingle = mainGroups.length === 1
-  const pageHasRail = pages.some(
-    (item) =>
-      item.groups.length > 1 &&
-      (Boolean(onCustomModel) ||
-        item.groups.reduce((count, group) => count + group.models.length, 0) >
-          searchFrom)
-  )
   const mainFlat =
-    (mainGroups.length === 0 && !loading && !scoped && !pageHasRail) ||
+    (mainGroups.length === 0 && !loading && !scoped) ||
     (mainGroups.reduce((count, group) => count + group.models.length, 0) <=
       searchFrom &&
       !onCustomModel &&
       !scoped)
+  const widePages =
+    (mainGroups.length === 0 && pages.length > 0) ||
+    pages.some(
+      (item) =>
+        (item.groups.length === 0 && (item.loading || Boolean(onPageChange))) ||
+        (item.groups.length > 1 &&
+          (Boolean(onCustomModel) ||
+            item.groups.reduce(
+              (count, group) => count + group.models.length,
+              0
+            ) > searchFrom))
+    )
   const list = React.useRef<HTMLDivElement>(null)
   // The model the list shows chosen (the draft's on a touch page), and
   // the conversation's, which the trigger says.
@@ -3327,12 +3332,15 @@ function ModelPicker({
             ? mainSingle
               ? "w-96"
               : "w-132"
-            : (mainSingle || mainFlat) && !pageHasRail
+            : (mainSingle || mainFlat) && !widePages
               ? "w-84"
               : "w-120"
         }
-        // Not on a phone, where the keyboard would cover the list.
-        {...(mobile ? {} : { initialFocus: mainFlat ? list : search })}
+        // Not on a phone, where the keyboard would cover the list; and
+        // not where the main page has no list or search to focus.
+        {...(mobile || (mainGroups.length === 0 && !loading && !scoped)
+          ? {}
+          : { initialFocus: mainFlat ? list : search })}
       >
         {body}
       </ComposerSelectContent>
