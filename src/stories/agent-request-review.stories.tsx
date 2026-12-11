@@ -323,3 +323,69 @@ export const Phone: Story = {
     )
   },
 }
+
+/** The files a call deletes, listed in its row by a review to read. */
+function NestedReview(props: {
+  onSelectedChange?: (selected: string[]) => void
+}) {
+  const items = React.useMemo<AgentRequestReviewItem[]>(
+    () => [
+      { id: "call-1", title: "Read step 1" },
+      {
+        id: "call-2",
+        title: "Delete 3 files",
+        meta: [
+          {
+            value: (
+              <AgentRequestReview
+                label="Files"
+                items={["a.ts", "b.ts", "c.ts"].map((name) => ({
+                  id: name,
+                  title: `~/code/app/src/${name}`,
+                }))}
+              />
+            ),
+          },
+        ],
+      },
+      { id: "call-3", title: "Run step 3" },
+      { id: "call-4", title: "Edit step 4" },
+    ],
+    []
+  )
+  const [selected, setSelected] = React.useState<string[]>([])
+  return (
+    <AgentRequestReview
+      label="Tool calls"
+      items={items}
+      selected={selected}
+      onSelectedChange={(next) => {
+        setSelected(next)
+        props.onSelectedChange?.(next)
+      }}
+    />
+  )
+}
+
+/**
+ * A row holding a review of its own (the files a call deletes): ↑↓ Home
+ * End and Space still go through the list's own rows, not the rows of
+ * the one inside.
+ */
+export const RowHoldingAReview: Story = {
+  render: (args) => <NestedReview onSelectedChange={args.onSelectedChange} />,
+  play: async ({ canvas, args }) => {
+    const row = (name: string) => canvas.getByRole("checkbox", { name })
+    row("Read step 1").focus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect(row("Delete 3 files")).toHaveFocus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect(row("Run step 3")).toHaveFocus()
+    await userEvent.keyboard(" ")
+    await expect(args.onSelectedChange).toHaveBeenLastCalledWith(["call-3"])
+    await userEvent.keyboard("{End}")
+    await expect(row("Edit step 4")).toHaveFocus()
+    await userEvent.keyboard("{Home}")
+    await expect(row("Read step 1")).toHaveFocus()
+  },
+}
