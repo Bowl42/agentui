@@ -1443,15 +1443,34 @@ function ModelPicker({
   )
   const byId = new Map(everything.map((entry) => [entry.model.id, entry]))
   const here = new Set(all.map((entry) => entry.model.id))
-  // Few: one list to look down, nothing to search.
-  const flat = all.length <= searchFrom && !onCustomModel && !scoped
-  // The popup's width and first focus: its main page's.
+  // Few: one list to look down, nothing to search. No groups at all, as
+  // where every model is on another page, once none are still coming: no
+  // rail or search; the page says it has none, with `customInput`'s field
+  // under it if set.
+  const flat =
+    (groups.length === 0 && !busy && (!scoped || subPage !== undefined)) ||
+    (all.length <= searchFrom && !onCustomModel && !scoped)
+  // The popup's width and first focus: its main page's; kept wide where a
+  // page of `pages` has groups to show in a rail (or may load them).
   const mainSingle = mainGroups.length === 1
   const mainFlat =
-    mainGroups.reduce((count, group) => count + group.models.length, 0) <=
+    (mainGroups.length === 0 && !loading && !scoped) ||
+    (mainGroups.reduce((count, group) => count + group.models.length, 0) <=
       searchFrom &&
-    !onCustomModel &&
-    !scoped
+      !onCustomModel &&
+      !scoped)
+  const widePages =
+    (mainGroups.length === 0 && pages.length > 0) ||
+    pages.some(
+      (item) =>
+        (item.groups.length === 0 && (item.loading || Boolean(onPageChange))) ||
+        (item.groups.length > 1 &&
+          (Boolean(onCustomModel) ||
+            item.groups.reduce(
+              (count, group) => count + group.models.length,
+              0
+            ) > searchFrom))
+    )
   const list = React.useRef<HTMLDivElement>(null)
   // The model the list shows chosen (the draft's on a touch page), and
   // the conversation's, which the trigger says.
@@ -1923,6 +1942,7 @@ function ModelPicker({
         page.kind === "group" ? "px-4" : "border-t bg-popover p-1",
         // Kept in view at the pane's bottom as its list scrolls.
         page.kind !== "group" &&
+          !flat &&
           ((!single && !mobile) || touch) &&
           "sticky bottom-0"
       )}
@@ -2342,37 +2362,43 @@ function ModelPicker({
           >
             {flat && all.length === 0 && !busy && !error ? (
               // No models at all: no list, as cmdk's empty state.
-              <p
-                data-slot="model-picker-none"
-                className="py-6 text-center text-sm"
-              >
-                {labels.none}
-              </p>
+              <>
+                <p
+                  data-slot="model-picker-none"
+                  className="py-6 text-center text-sm"
+                >
+                  {labels.none}
+                </p>
+                {customField}
+              </>
             ) : flat ? (
               // Focus on the list itself, its highlight its active
               // descendant; the keys move it, Enter chooses.
-              <CommandList
-                ref={list}
-                tabIndex={0}
-                label={labels.title}
-                className="max-h-80 outline-none"
-              >
-                {unsetItem}
-                {groups.map(
-                  (group) =>
-                    group.models.length > 0 && (
-                      <GroupModels
-                        key={group.id}
-                        group={group}
-                        models={group.models}
-                        heading={single ? undefined : headingOf(group)}
-                        header={<GroupHeader group={group} />}
-                        value={value}
-                        onSelect={choose}
-                      />
-                    )
-                )}
-              </CommandList>
+              <>
+                <CommandList
+                  ref={list}
+                  tabIndex={0}
+                  label={labels.title}
+                  className="max-h-80 outline-none"
+                >
+                  {unsetItem}
+                  {groups.map(
+                    (group) =>
+                      group.models.length > 0 && (
+                        <GroupModels
+                          key={group.id}
+                          group={group}
+                          models={group.models}
+                          heading={single ? undefined : headingOf(group)}
+                          header={<GroupHeader group={group} />}
+                          value={value}
+                          onSelect={choose}
+                        />
+                      )
+                  )}
+                </CommandList>
+                {customField}
+              </>
             ) : (
               <>
                 <CommandInput
@@ -3306,12 +3332,15 @@ function ModelPicker({
             ? mainSingle
               ? "w-96"
               : "w-132"
-            : mainSingle || mainFlat
+            : (mainSingle || mainFlat) && !widePages
               ? "w-84"
               : "w-120"
         }
-        // Not on a phone, where the keyboard would cover the list.
-        {...(mobile ? {} : { initialFocus: mainFlat ? list : search })}
+        // Not on a phone, where the keyboard would cover the list; and
+        // not where the main page has no list or search to focus.
+        {...(mobile || (mainGroups.length === 0 && !loading && !scoped)
+          ? {}
+          : { initialFocus: mainFlat ? list : search })}
       >
         {body}
       </ComposerSelectContent>
