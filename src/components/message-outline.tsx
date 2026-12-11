@@ -12,6 +12,7 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { FloatingButton } from "@/components/floating-button"
+import { headingsIn, subscribeHeadings } from "@/hooks/use-headings"
 import { Button } from "@/components/ui/button"
 import {
   Popover,
@@ -117,13 +118,13 @@ function sameState(a: OutlineState, b: OutlineState) {
 }
 
 /**
- * The headings in an element (its Markdown's), the one being read, how
- * far the reader is, and how many views are below, as the element and
- * what scrolls it change. Headings that are not shown (`sr-only`) and
- * footnotes' are left out.
+ * The headings in an element (those its Markdown registers, h1 to h4),
+ * the one being read, how far the reader is, and how many views are
+ * below, as the element and what scrolls it change. Markdown leaves out
+ * headings that are not shown (`sr-only`) and footnotes'.
  *
  * It costs nothing to lay out until there are two headings: until then
- * it only watches the element's DOM, and neither finds what scrolls it,
+ * it only hears of headings registered, and neither finds what scrolls it,
  * measures nor listens. Its scroll is followed only once it is
  * `minScreens` views tall, as nothing else changes as the view scrolls.
  * Its first measure waits for the next frame, so many mounted at once
@@ -149,18 +150,12 @@ function useMessageOutline(
       setState((previous) => (sameState(previous, next) ? previous : next))
 
     const collect = () => {
-      const found = [
-        ...element.querySelectorAll<HTMLElement>("h1, h2, h3, h4"),
-      ].filter(
-        (heading) =>
-          !heading.closest(".sr-only, [data-footnotes]") &&
-          heading.textContent?.trim()
-      )
-      const top = Math.min(...found.map((heading) => +heading.tagName[1]!))
+      const found = headingsIn(element, 4)
+      const top = Math.min(...found.map((heading) => heading.level))
       headings = found.map((heading) => ({
-        element: heading,
-        text: heading.textContent!.trim(),
-        sub: +heading.tagName[1]! > top,
+        element: heading.element,
+        text: heading.text,
+        sub: heading.level > top,
       }))
     }
 
@@ -244,14 +239,9 @@ function useMessageOutline(
     refresh()
 
     // While it streams, headings come and go.
-    const mutations = new MutationObserver(refresh)
-    mutations.observe(element, {
-      childList: true,
-      subtree: true,
-      characterData: true,
-    })
+    const unsubscribe = subscribeHeadings(refresh)
     return () => {
-      mutations.disconnect()
+      unsubscribe()
       arm(false)
     }
   }, [content, minScreens])

@@ -3529,7 +3529,9 @@ A long answer with its outline, so the reader knows where they are.
 ```
 
 - It shows once the answer is `minScreens` views tall (3) and has two
-  headings or more (`h1`–`h4`, not the footnotes'). Where there is room
+  headings or more (`h1`–`h4`, not the footnotes'): those a `Markdown` in
+  it registers (`use-headings`), not any heading in its DOM; content of
+  the app's own registers its headings with `useRegisterHeading`. Where there is room
   right of the message, in the element that scrolls it, the outline is
   there, sticking to the top: the section being read marked, those read
   darker, how far the reader is, buttons to the previous and next
@@ -3546,7 +3548,7 @@ A long answer with its outline, so the reader knows where they are.
 - Leave room right of a long answer for it (about 15rem) where the
   window is wide, e.g. by centring a narrower conversation column.
 - Wrap every answer in it: until an answer has two headings it costs no
-  layout (it only watches the answer's DOM), and it follows the scroll
+  layout (it only hears of the headings registered), and it follows the scroll
   only once the answer is `minScreens` views tall.
 - `useMessageOutline(ref, { minScreens })` and `MessageOutlineNav` are
   its parts, for an outline elsewhere (the reader uses them).
