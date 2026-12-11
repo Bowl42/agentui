@@ -3,6 +3,9 @@ import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test"
 
+import { createMathPlugin } from "@streamdown/math"
+import "katex/dist/katex.min.css"
+
 import { Button } from "@/components/ui/button"
 import { Markdown } from "@/components/markdown"
 import { MessageOutline } from "@/components/message-outline"
@@ -210,6 +213,43 @@ export const NarrowNoPill: Story = {
       canvasElement.querySelector("[data-slot=message-outline-band]")
     ).toBeNull()
     await expect(within(canvasElement).queryByRole("navigation")).toBeNull()
+  },
+}
+
+const inlineMath = createMathPlugin({ singleDollarTextMath: true })
+const formulas = `## Why $O(n \\log n)$\n\nSorting the keys once costs $O(n \\log n)$, and each lookup after it is a binary search.[^1]\n\n${releaseNotes.replace("## Performance", "## Performance[^2]")}\n\n[^1]: [Sorting](https://example.com/sorting)\n[^2]: [Benchmarks](https://example.com/benchmarks)`
+
+/**
+ * Its headings are their words: a formula once, as written, not KaTeX's
+ * three copies of it, and no footnote's number.
+ */
+export const HeadingWords: Story = {
+  render: () => (
+    <div data-shot-scroll className="h-[32rem] overflow-y-auto">
+      <div className="mx-auto max-w-xl px-6 py-8">
+        <Message>
+          <MessageContent>
+            <MessageOutline>
+              <Markdown mode="static" plugins={{ math: inlineMath }}>
+                {formulas}
+              </Markdown>
+            </MessageOutline>
+          </MessageContent>
+        </Message>
+      </div>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const nav = await canvas.findByRole("navigation", {
+      name: "On this answer",
+    })
+    const outline = within(nav)
+    await expect(
+      outline.getByRole("button", { name: "Why O(n \\log n)" })
+    ).toBeVisible()
+    await expect(
+      outline.getByRole("button", { name: "Performance" })
+    ).toBeVisible()
   },
 }
 

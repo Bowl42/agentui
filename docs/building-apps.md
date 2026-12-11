@@ -3352,6 +3352,20 @@ setter (a reader's choice), and the content takes the text's place. The
 closed content itself is not mounted: a find over 200 turns of 30 folded
 steps costs about 7MB and 400 DOM nodes to open, not 300MB and 220,000.
 
+### `use-headings`
+
+The headings on the page, registered by what renders them: a `Markdown`
+registers each of its headings from its tree (its words and level), not
+the hidden ones (`sr-only`) or the footnotes'. Its words are the
+heading's as written: a formula its TeX once, not KaTeX's three copies
+of it, and no footnote's number. `message-outline` reads them from here,
+not from the page's DOM.
+
+- `headingsIn(element, maxLevel)`: those inside an element, in page
+  order; `subscribeHeadings(listener)` hears of changes, once per task.
+- Content of the app's own with headings for an outline registers them:
+  `useRegisterHeading(ref, text, level)`.
+
 ### `clamp`
 
 Content cut to `lines` lines (6 by default), fading out, with a row
@@ -3515,7 +3529,9 @@ A long answer with its outline, so the reader knows where they are.
 ```
 
 - It shows once the answer is `minScreens` views tall (3) and has two
-  headings or more (`h1`–`h4`, not the footnotes'). Where there is room
+  headings or more (`h1`–`h4`, not the footnotes'): those a `Markdown` in
+  it registers (`use-headings`), not any heading in its DOM; content of
+  the app's own registers its headings with `useRegisterHeading`. Where there is room
   right of the message, in the element that scrolls it, the outline is
   there, sticking to the top: the section being read marked, those read
   darker, how far the reader is, buttons to the previous and next
@@ -3532,7 +3548,7 @@ A long answer with its outline, so the reader knows where they are.
 - Leave room right of a long answer for it (about 15rem) where the
   window is wide, e.g. by centring a narrower conversation column.
 - Wrap every answer in it: until an answer has two headings it costs no
-  layout (it only watches the answer's DOM), and it follows the scroll
+  layout (it only hears of the headings registered), and it follows the scroll
   only once the answer is `minScreens` views tall.
 - `useMessageOutline(ref, { minScreens })` and `MessageOutlineNav` are
   its parts, for an outline elsewhere (the reader uses them).
