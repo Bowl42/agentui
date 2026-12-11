@@ -3352,6 +3352,20 @@ setter (a reader's choice), and the content takes the text's place. The
 closed content itself is not mounted: a find over 200 turns of 30 folded
 steps costs about 7MB and 400 DOM nodes to open, not 300MB and 220,000.
 
+### `use-headings`
+
+The headings on the page, registered by what renders them: a `Markdown`
+registers each of its headings from its tree (its words and level), not
+the hidden ones (`sr-only`) or the footnotes'. Its words are the
+heading's as written: a formula its TeX once, not KaTeX's three copies
+of it, and no footnote's number. `message-outline` reads them from here,
+not from the page's DOM.
+
+- `headingsIn(element, maxLevel)`: those inside an element, in page
+  order; `subscribeHeadings(listener)` hears of changes, once per task.
+- Content of the app's own with headings for an outline registers them:
+  `useRegisterHeading(ref, text, level)`.
+
 ### `clamp`
 
 Content cut to `lines` lines (6 by default), fading out, with a row
