@@ -1,5 +1,7 @@
 # agentui
 
+> All earlier versions are obsolete. Please use v0.2.0 or later.
+
 Components for agent apps (conversations, tool calls, a composer, viewers
 for what an agent opens) as a [shadcn/ui](https://ui.shadcn.com) registry.
 They build on shadcn's `base-nova` components ([Base UI](https://base-ui.com)
@@ -24,8 +26,8 @@ In an app set up for shadcn's `base-nova` style (for example
 whatever components you need from a release, by their URLs:
 
 ```sh
-pnpm dlx shadcn@latest add https://raw.githubusercontent.com/Bowl42/agentui/v0.1.59/public/r/theme.json
-pnpm dlx shadcn@latest add https://raw.githubusercontent.com/Bowl42/agentui/v0.1.59/public/r/composer.json
+pnpm dlx shadcn@latest add https://raw.githubusercontent.com/Bowl42/agentui/v0.2.0/public/r/theme.json
+pnpm dlx shadcn@latest add https://raw.githubusercontent.com/Bowl42/agentui/v0.2.0/public/r/composer.json
 ```
 
 Each item brings what it depends on, from the same release. For shorter
@@ -34,7 +36,7 @@ names, add the registry to `components.json`:
 ```json
 {
   "registries": {
-    "@bowl42": "https://raw.githubusercontent.com/Bowl42/agentui/v0.1.59/public/r/{name}.json"
+    "@bowl42": "https://raw.githubusercontent.com/Bowl42/agentui/v0.2.0/public/r/{name}.json"
   }
 }
 ```
