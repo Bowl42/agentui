@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "use-touch-first",
+  "title": "Use Touch First",
+  "description": "Whether the screen is touch-first, whatever its width: `(pointer: coarse)` or `(hover: none)`. Its keyboard is on the screen, so components focus no text field as they open and pickers open as sheets; a desktop with a mouse is not one. Read with useSyncExternalStore.",
+  "files": [
+    {
+      "path": "src/hooks/use-touch-first.ts",
+      "content": "import * as React from \"react\"\n\n// agentui: a touch-first screen, whatever its width (a phone, a tablet, an\n// unfolded foldable): its pointer is a finger or it cannot hover. Its\n// keyboard is on the screen, so nothing focuses a text field as it opens\n// (the keyboard comes up as the reader taps one), and pickers open as\n// sheets across the screen, not anchored popovers the keyboard would\n// cover. A desktop with a mouse is not one, touch screen or not.\n\nconst query = \"(pointer: coarse), (hover: none)\"\n\nfunction subscribe(onChange: () => void) {\n  const mql = window.matchMedia(query)\n  mql.addEventListener(\"change\", onChange)\n  return () => mql.removeEventListener(\"change\", onChange)\n}\n\nexport function useTouchFirst() {\n  return React.useSyncExternalStore(\n    subscribe,\n    () => window.matchMedia(query).matches,\n    () => false\n  )\n}\n",
+      "type": "registry:hook"
+    }
+  ],
+  "type": "registry:hook"
+}
