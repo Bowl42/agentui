@@ -3,4 +3,5 @@
 # registry. The story tests and the Storybook build run once, before a
 # release (.githooks/pre-push). It checks the working tree, so unstaged
 # edits count too.
+python3 -I scripts/check-secrets.py || exit 1
 exec pnpm -s check:quick

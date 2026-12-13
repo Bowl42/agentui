@@ -1,0 +1,10 @@
+# Exact exceptions: rule, repository path, SHA-256 of the matched value.
+home-path src/stories/code-viewer.stories.tsx cb89e38c4766d53c5a1809351c6da845c3ad3f0ec7da98b5db1cf8e48933990a
+home-path src/stories/markdown.stories.tsx f3092bee1a8596c4df17024674a21ce6ab88037ca851155a75923e41c9552ea4
+home-path src/stories/tool-call-data.stories.tsx ddcfc5bd620d63a3df187b01fc3b31879b009c136866e4dc7a02d2b1fcf79ad9
+session-record scripts/test-secret-scan.py 035ac4e8cdecb9c901ea778e119401f0bbfbcdc0c99f201c2d429f5f325f49d1
+session-record scripts/test-secret-scan.py 07da10e1e1dae75cdd4ba51319bad187a12a5566f91a3926751085cd13f844d9
+session-record scripts/test-secret-scan.py 96d3d0ff630ed305a6497a336ccc924aa448ec2f46de83734b7b42daf4e90033
+session-record scripts/test-secret-scan.py fdd642e3554a95a16351f03e536deff417aaea2087c87a4cf89cfaa867b5b6ed
+session-transcript src/stories/message-scroller.stories.tsx 9ddc6ce8a669661264ed66f761aff12ca83e0232d9cd95e3403660c39615ee89
+session-transcript src/stories/prepend-while-scrolling.tsx 9ddc6ce8a669661264ed66f761aff12ca83e0232d9cd95e3403660c39615ee89
