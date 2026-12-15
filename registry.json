@@ -1535,8 +1535,8 @@
         "cn",
         "@hugeicons/react",
         "@hugeicons/core-free-icons",
-        "lexical@^0.53.0",
-        "@lexical/react@^0.53.0"
+        "lexical@^0.54.0",
+        "@lexical/react@^0.54.0"
       ],
       "registryDependencies": [
         "Bowl42/agentui/cover-page",
