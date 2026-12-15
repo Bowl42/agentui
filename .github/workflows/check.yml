@@ -38,9 +38,9 @@ jobs:
     # layout tests need. Its tag is the version of `playwright` in
     # pnpm-lock.yaml. Run it locally the same way:
     #   docker run --rm -it --ipc=host -v "$PWD:/src" -w /src \
-    #     mcr.microsoft.com/playwright:v1.64.1-noble bash
+    #     mcr.microsoft.com/playwright:v1.65.2-noble bash
     container:
-      image: mcr.microsoft.com/playwright:v1.64.1-noble
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
       options: --ipc=host
     timeout-minutes: 30
     strategy:
