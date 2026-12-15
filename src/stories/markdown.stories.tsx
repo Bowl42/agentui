@@ -702,6 +702,12 @@ export const MathBlock: Story = {
       "[data-slot=markdown-math][data-display=block]"
     )!
     await expect(formula.querySelector(".katex-display")).toBeInTheDocument()
+    // KaTeX's CSS is the version that rendered it: its boxes (each a
+    // span, inline unless styled) are laid out by that CSS's rules.
+    const boxes = [...formula.querySelectorAll(".katex-html > *")]
+    await expect(boxes.length).toBeGreaterThan(0)
+    for (const box of boxes)
+      await expect(getComputedStyle(box).display).toBe("inline-block")
     await expect(formula).not.toHaveAttribute("tabindex")
     await expect(formula).not.toHaveAttribute("role")
   },
