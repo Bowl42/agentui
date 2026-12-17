@@ -398,7 +398,7 @@ function App({
   /** The main area's narrowest, as the app gives it. */
   minMainWidth?: number
   /** A desktop window's bar across the top, back and forward in it. */
-  titlebar?: boolean
+  titlebar?: boolean | "compact"
   browser?: boolean
   /** Its panel open at first. */
   panel?: boolean
@@ -606,6 +606,7 @@ function App({
         {...(titlebar
           ? {
               titlebar: {
+                density: titlebar === "compact" ? "compact" : "default",
                 back: { onClick: () => step(-1), disabled: history.at === 0 },
                 forward: {
                   onClick: () => step(1),
@@ -1128,6 +1129,30 @@ export const Titlebar: Story = {
   },
 }
 
+/** A shorter bar for a mouse. Its controls fit and the card moves up with it. */
+export const TitlebarCompact: Story = {
+  args: { sidebar: null },
+  render: () => <App titlebar="compact" browser={false} />,
+  play: async ({ canvasElement }) => {
+    const bar = canvasElement.querySelector<HTMLElement>(
+      "[data-slot=agent-app-titlebar]"
+    )!
+    const row = bar.getBoundingClientRect()
+    await expect(row.height).toBe(
+      matchMedia("(pointer: fine)").matches ? 32 : 40
+    )
+    for (const control of bar.querySelectorAll("button, a")) {
+      const box = control.getBoundingClientRect()
+      await expect(box.top).toBeGreaterThanOrEqual(row.top)
+      await expect(box.bottom).toBeLessThanOrEqual(row.bottom)
+    }
+    for (const slot of ["sidebar-container", "sidebar-inset"]) {
+      const element = canvasElement.querySelector(`[data-slot=${slot}]`)!
+      await expect(element.getBoundingClientRect().top).toBe(row.bottom)
+    }
+  },
+}
+
 const followModels = fn((event: React.MouseEvent) => event.preventDefault())
 
 /**
@@ -1288,7 +1313,7 @@ export const TitlebarInset: Story = {
   args: { sidebar: null },
   render: () => (
     <WindowInset>
-      <App titlebar browser={false} />
+      <App titlebar="compact" browser={false} />
     </WindowInset>
   ),
   play: async ({ canvasElement }) => {

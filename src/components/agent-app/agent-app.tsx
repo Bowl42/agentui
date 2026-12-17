@@ -311,6 +311,8 @@ type AgentAppTitlebarAction = {
  * the room its end leaves for their items, `--agent-app-titlebar-end`.
  */
 type AgentAppTitlebar = {
+  /** Compact uses 2rem instead of 2.5rem with a fine pointer. The window's own height still wins. */
+  density?: "default" | "compact" | undefined
   back?: AgentAppTitlebarAction | undefined
   forward?: AgentAppTitlebarAction | undefined
 }
@@ -719,17 +721,19 @@ function AgentApp({
   // Its height, the window's own title bar's where it has one: on the
   // root, for what opens in a portal too (the folded sidebar's sheet).
   const hasTitlebar = titlebar !== null
+  const fine = useMedia("(pointer: fine)")
+  const compactTitlebar = fine && titlebar?.density === "compact"
   React.useLayoutEffect(() => {
     if (!hasTitlebar) return
     const root = document.documentElement.style
     root.setProperty(
       "--agent-app-titlebar",
-      "env(titlebar-area-height, var(--agent-app-titlebar-height, 2.5rem))"
+      `env(titlebar-area-height, var(--agent-app-titlebar-height, ${compactTitlebar ? "2rem" : "2.5rem"}))`
     )
     return () => {
       root.removeProperty("--agent-app-titlebar")
     }
-  }, [hasTitlebar])
+  }, [hasTitlebar, compactTitlebar])
   const layout: Layout = {
     phone,
     folded,
