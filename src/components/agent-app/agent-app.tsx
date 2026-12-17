@@ -99,7 +99,7 @@ const TABLETOP = "(vertical-viewport-segments: 2)"
  */
 const RAIL_WIDTH = 48
 /** With names beside the icons, also the folded sheet's start. */
-const LABELLED_RAIL_WIDTH = 160
+const LABELLED_RAIL_WIDTH = 192
 /** The sidebar's width at first; on a touch screen 28px more: rows are larger. */
 const SIDEBAR_WIDTH = 240
 const TOUCH_SIDEBAR_WIDTH = SIDEBAR_WIDTH + 28

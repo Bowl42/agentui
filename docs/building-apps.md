@@ -5486,7 +5486,7 @@ window-controls-overlay` does by itself): the window's own buttons
   in the sidebar's footer (a `SidebarMenuButton`). The sidebar is the area's, an
   `AgentAppSidebar` for chat, the app's own `Sidebar` for the others.
   Set `railLabels` on `AgentApp` to show each name beside its icon,
-  including the folded sidebar's actions. The column grows to 160px.
+  including the folded sidebar's actions. The column grows to 192px.
   The app can keep that choice and change it with a switch. A book
   keeps the narrow column. A phone or `railPlacement="sidebar"` keeps
   the bar at the sidebar's foot.

@@ -11,6 +11,7 @@ import {
   TextIcon,
 } from "@hugeicons/core-free-icons"
 import { expect, fn, userEvent, waitFor, within } from "storybook/test"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { coarseHitSize } from "@/stories/touch"
 
 import { AgentApp, AgentAppHeader } from "@/components/agent-app/agent-app"
@@ -61,6 +62,7 @@ function App({
 }) {
   const [area, setArea] = React.useState<Area>("chat")
   const [dark, setDark] = React.useState(false)
+  const phone = useIsMobile()
   const [showLabels, setShowLabels] = React.useState(labels)
   const go = (to: Area) => (event: React.MouseEvent) => {
     event.preventDefault()
@@ -89,13 +91,12 @@ function App({
         onClick={() => searched()}
       />
       <AgentAppRailFooter>
-        {labels && (
+        {labels && !phone && (
           <AgentAppRailItem
             icon={<HugeiconsIcon icon={TextIcon} strokeWidth={2} />}
             label="Show labels"
             pressed={showLabels}
             onClick={() => setShowLabels((shown) => !shown)}
-            className="max-sm:hidden"
           />
         )}
         {toggle && (
@@ -283,7 +284,9 @@ export const FoldedLabels: Story = {
       .getByRole("navigation", { name: "Areas" })
       .closest<HTMLElement>("[data-slot=agent-app-rail]")!
     const controls = within(rail)
-    await expect(controls.getByText("New conversation")).toBeVisible()
+    const action = controls.getByText("New conversation")
+    await expect(action).toBeVisible()
+    await expect(action.scrollWidth).toBeLessThanOrEqual(action.clientWidth)
     await userEvent.click(
       controls.getByRole("button", { name: "Toggle Sidebar" })
     )
@@ -408,7 +411,10 @@ export const Phone: Story = {
     ).toHaveLength(1)
     const files = areas.getByRole("link", { name: "Files" })
     // Its name under its icon, not in a tooltip.
-    await waitFor(() => expect(within(files).getByText("Files")).toBeVisible())
+    const name = within(files).getByText("Files")
+    await waitFor(() =>
+      expect(name.getBoundingClientRect().width).toBeGreaterThan(1)
+    )
     await expect(areas.getByRole("link", { name: "Chat" })).toHaveAttribute(
       "aria-current",
       "page"
