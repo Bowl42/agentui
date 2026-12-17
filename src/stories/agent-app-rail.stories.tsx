@@ -8,6 +8,7 @@ import {
   Settings02Icon,
   Moon02Icon,
   Sun03Icon,
+  TextIcon,
 } from "@hugeicons/core-free-icons"
 import { expect, fn, userEvent, waitFor, within } from "storybook/test"
 import { coarseHitSize } from "@/stories/touch"
@@ -52,12 +53,15 @@ type Area = "chat" | "files" | "settings"
 function App({
   variant,
   toggle = false,
+  labels = false,
 }: {
   variant?: "inset" | "sidebar"
   toggle?: boolean
+  labels?: boolean
 }) {
   const [area, setArea] = React.useState<Area>("chat")
   const [dark, setDark] = React.useState(false)
+  const [showLabels, setShowLabels] = React.useState(labels)
   const go = (to: Area) => (event: React.MouseEvent) => {
     event.preventDefault()
     routed(to)
@@ -85,6 +89,15 @@ function App({
         onClick={() => searched()}
       />
       <AgentAppRailFooter>
+        {labels && (
+          <AgentAppRailItem
+            icon={<HugeiconsIcon icon={TextIcon} strokeWidth={2} />}
+            label="Show labels"
+            pressed={showLabels}
+            onClick={() => setShowLabels((shown) => !shown)}
+            className="max-sm:hidden"
+          />
+        )}
         {toggle && (
           <AgentAppRailItem
             icon={
@@ -127,6 +140,7 @@ function App({
       <AgentAppSidebar
         {...(variant ? { variant } : {})}
         header={<span className="text-sm font-semibold">Agent</span>}
+        {...(labels ? { onNewConversation: () => {} } : {})}
         projects={[]}
         conversations={[
           { id: "a", title: "Translate a document" },
@@ -135,7 +149,7 @@ function App({
       />
     )
   return (
-    <AgentApp rail={rail} sidebar={sidebar}>
+    <AgentApp rail={rail} railLabels={showLabels} sidebar={sidebar}>
       <AgentAppHeader title={area === "files" ? "Files" : "A conversation"} />
     </AgentApp>
   )
@@ -215,6 +229,74 @@ export const Default: Story = {
       box.right
     )
     await userEvent.keyboard("{Control>}b{/Control}")
+  },
+}
+
+/** The app can switch the column between icons and names beside them. */
+export const Labels: Story = {
+  args: { sidebar: null },
+  render: () => <App labels />,
+  play: async ({ canvas, canvasElement }) => {
+    const areas = canvas.getByRole("navigation", { name: "Areas" })
+    const rail = areas.closest("[data-slot=agent-app-rail]")!
+    const chat = within(areas).getByRole("link", { name: "Chat" })
+    const toggle = within(areas).getByRole("button", { name: "Show labels" })
+    const sidebar = container(canvasElement)
+    const aligned = () =>
+      waitFor(() =>
+        expect(sidebar.getBoundingClientRect().left).toBe(
+          rail.getBoundingClientRect().right
+        )
+      )
+    await expect(within(chat).getByText("Chat")).toBeVisible()
+    await expect(within(areas).getByText("Settings")).toBeVisible()
+    await aligned()
+    await userEvent.click(toggle)
+    await expect(within(chat).getByText("Chat")).not.toBeVisible()
+    await expect(rail.getBoundingClientRect().width).toBe(48)
+    await aligned()
+    await userEvent.click(toggle)
+    await expect(within(chat).getByText("Chat")).toBeVisible()
+    await aligned()
+    await userEvent.unhover(toggle)
+  },
+}
+
+/** At this width only the narrow rail leaves room for the sidebar. */
+export const FoldedLabels: Story = {
+  parameters: {
+    viewport: {
+      options: {
+        narrow: {
+          name: "Narrow",
+          styles: { width: "912px", height: "768px" },
+          type: "desktop",
+        },
+      },
+    },
+  },
+  globals: { viewport: { value: "narrow", isRotated: false } },
+  args: { sidebar: null },
+  render: () => <App labels />,
+  play: async ({ canvas, canvasElement }) => {
+    const rail = canvas
+      .getByRole("navigation", { name: "Areas" })
+      .closest<HTMLElement>("[data-slot=agent-app-rail]")!
+    const controls = within(rail)
+    await expect(controls.getByText("New conversation")).toBeVisible()
+    await userEvent.click(
+      controls.getByRole("button", { name: "Toggle Sidebar" })
+    )
+    const sheet = await body.findByRole("dialog")
+    await waitFor(() =>
+      expect(sheet.getBoundingClientRect().left).toBe(
+        rail.getBoundingClientRect().right
+      )
+    )
+    await userEvent.keyboard("{Escape}")
+    await waitFor(() => expect(body.queryByRole("dialog")).toBeNull())
+    await userEvent.click(controls.getByRole("button", { name: "Show labels" }))
+    await waitFor(() => expect(container(canvasElement)).toBeVisible())
   },
 }
 
@@ -306,7 +388,7 @@ const phoneWidth = {
 export const Phone: Story = {
   ...phoneWidth,
   args: { sidebar: null },
-  render: () => <App />,
+  render: () => <App labels />,
   play: async ({ canvas }) => {
     routed.mockClear()
     await expect(

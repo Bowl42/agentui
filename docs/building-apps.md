@@ -5485,6 +5485,11 @@ window-controls-overlay` does by itself): the window's own buttons
   folded; its first item is level with the header, its last with a row
   in the sidebar's footer (a `SidebarMenuButton`). The sidebar is the area's, an
   `AgentAppSidebar` for chat, the app's own `Sidebar` for the others.
+  Set `railLabels` on `AgentApp` to show each name beside its icon,
+  including the folded sidebar's actions. The column grows to 160px.
+  The app can keep that choice and change it with a switch. A book
+  keeps the narrow column. A phone or `railPlacement="sidebar"` keeps
+  the bar at the sidebar's foot.
   An item that is a switch, not an area (the dark theme), has
   `pressed`: a toggle button whose icon says its state, which
   leaves a phone's sidebar open where an area closes it.
@@ -5509,6 +5514,8 @@ window-controls-overlay` does by itself): the window's own buttons
   An app's own item that is another trigger (a popover's, a menu's)
   takes the rail's size and touch target from `railItem`:
   `<PopoverTrigger render={<SidebarMenuButton aria-label="Connect a phone" className={railItem} />}>`.
+  Put `<AgentAppRailLabel>Connect a phone</AgentAppRailLabel>` after
+  the icon to show the name when the column has labels.
 
   An item's name is its tooltip; `current` marks the area the reader is
   in (`aria-current="page"`). With `href` it is a link, and ⌘, Ctrl or
