@@ -398,7 +398,7 @@ function App({
   /** The main area's narrowest, as the app gives it. */
   minMainWidth?: number
   /** A desktop window's bar across the top, back and forward in it. */
-  titlebar?: boolean
+  titlebar?: boolean | "compact"
   browser?: boolean
   /** Its panel open at first. */
   panel?: boolean
@@ -606,6 +606,7 @@ function App({
         {...(titlebar
           ? {
               titlebar: {
+                density: titlebar === "compact" ? "compact" : "default",
                 back: { onClick: () => step(-1), disabled: history.at === 0 },
                 forward: {
                   onClick: () => step(1),
@@ -1128,6 +1129,46 @@ export const Titlebar: Story = {
   },
 }
 
+/** A shorter bar for a mouse. Its controls fit and the card moves up with it. */
+export const TitlebarCompact: Story = {
+  args: { sidebar: null },
+  render: () => <App titlebar="compact" browser={false} />,
+  play: async ({ canvasElement }) => {
+    const bar = canvasElement.querySelector<HTMLElement>(
+      "[data-slot=agent-app-titlebar]"
+    )!
+    const height = matchMedia("(pointer: fine)").matches ? 32 : 40
+    const back = within(bar).getByRole("button", { name: "Back" })
+    const card = canvasElement.querySelector("[data-slot=sidebar-inset]")!
+    const check = async (expected: number, top = 0) => {
+      const row = bar.getBoundingClientRect()
+      const button = back.getBoundingClientRect()
+      await expect(row.height).toBe(expected)
+      await expect(button.top).toBeGreaterThanOrEqual(row.top + top)
+      await expect(button.bottom).toBeLessThanOrEqual(row.bottom)
+      await expect(card.getBoundingClientRect().top).toBe(row.bottom)
+    }
+    await check(height)
+    // The host can start or stop sharing a system row after mount.
+    const root = document.documentElement.style
+    try {
+      root.setProperty("--agent-app-titlebar-top", "8px")
+      await check(40, 8)
+      root.setProperty("--agent-app-titlebar-top", "0px")
+      await check(40)
+    } finally {
+      root.removeProperty("--agent-app-titlebar-top")
+    }
+    await check(height)
+  },
+}
+
+export const TitlebarCompactPanel: Story = {
+  ...viewport("titlebar-compact-panel", 1280, 800),
+  args: { sidebar: null },
+  render: () => <App titlebar="compact" panel />,
+}
+
 const followModels = fn((event: React.MouseEvent) => event.preventDefault())
 
 /**
@@ -1311,6 +1352,15 @@ export const TitlebarInset: Story = {
       await expect(control.closest(agentAppTitlebarControls)).not.toBeNull()
     await expect(bar.closest(agentAppTitlebarControls)).toBeNull()
   },
+}
+
+export const TitlebarCompactInset: Story = {
+  ...TitlebarInset,
+  render: () => (
+    <WindowInset>
+      <App titlebar="compact" browser={false} />
+    </WindowInset>
+  ),
 }
 
 /** Without a titlebar, the app's as before: the header in the main area. */

@@ -102,6 +102,7 @@ const RAIL_WIDTH = 48
 const SIDEBAR_WIDTH = 240
 const TOUCH_SIDEBAR_WIDTH = SIDEBAR_WIDTH + 28
 
+const FINE = "(pointer: fine)"
 const COARSE = "(pointer: coarse)"
 
 /** Round the main area where it is a card on the sidebar's colour. */
@@ -311,6 +312,8 @@ type AgentAppTitlebarAction = {
  * the room its end leaves for their items, `--agent-app-titlebar-end`.
  */
 type AgentAppTitlebar = {
+  /** Compact uses 2rem instead of 2.5rem with a fine pointer. The window's own height still wins. */
+  density?: "default" | "compact" | undefined
   back?: AgentAppTitlebarAction | undefined
   forward?: AgentAppTitlebarAction | undefined
 }
@@ -719,17 +722,24 @@ function AgentApp({
   // Its height, the window's own title bar's where it has one: on the
   // root, for what opens in a portal too (the folded sidebar's sheet).
   const hasTitlebar = titlebar !== null
+  const fine = useMedia(FINE)
+  const compactTitlebar = fine && titlebar?.density === "compact"
   React.useLayoutEffect(() => {
     if (!hasTitlebar) return
     const root = document.documentElement.style
+    // Only an absent offset shortens the bar. Even zero marks a shared
+    // system row, and the host can set or remove it after mount.
+    const fallback = compactTitlebar
+      ? "calc(2.5rem + min(0px, var(--agent-app-titlebar-top, -0.5rem)))"
+      : "2.5rem"
     root.setProperty(
       "--agent-app-titlebar",
-      "env(titlebar-area-height, var(--agent-app-titlebar-height, 2.5rem))"
+      `env(titlebar-area-height, var(--agent-app-titlebar-height, ${fallback}))`
     )
     return () => {
       root.removeProperty("--agent-app-titlebar")
     }
-  }, [hasTitlebar])
+  }, [hasTitlebar, compactTitlebar])
   const layout: Layout = {
     phone,
     folded,
