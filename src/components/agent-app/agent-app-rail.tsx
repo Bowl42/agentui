@@ -64,10 +64,27 @@ const railItem = cn(
 /** Beside the icon in a labelled column, including on an app's own trigger. */
 function AgentAppRailLabel({ children }: { children: string }) {
   return (
-    <span className="hidden min-w-0 truncate group-data-labels/rail:block">
+    <span
+      data-slot="agent-app-rail-label"
+      className="hidden min-w-0 truncate group-data-labels/rail:block"
+    >
       {children}
     </span>
   )
+}
+
+// Measure when the pointer or focus arrives: only an icon or a name
+// that no longer fits needs the tooltip.
+const checkRailLabel: React.ComponentProps<typeof Tooltip>["onOpenChange"] = (
+  open,
+  details
+) => {
+  if (!open) return
+  const name = details.trigger?.querySelector(
+    "[data-slot=agent-app-rail-label]"
+  )
+  if (name && name.clientWidth > 0 && name.scrollWidth <= name.clientWidth)
+    details.cancel()
 }
 
 /** A button of the rail's column, named by its tooltip. */
@@ -80,9 +97,8 @@ function RailButton({
   icon: IconSvgElement
   label: string
 }) {
-  const { railLabels } = useAgentAppLayout()
   return (
-    <Tooltip>
+    <Tooltip onOpenChange={checkRailLabel}>
       <TooltipTrigger
         render={
           <SidebarMenuButton
@@ -96,9 +112,7 @@ function RailButton({
         <HugeiconsIcon icon={icon} strokeWidth={2} />
         <AgentAppRailLabel>{label}</AgentAppRailLabel>
       </TooltipTrigger>
-      <TooltipContent side="inline-end" hidden={railLabels}>
-        {label}
-      </TooltipContent>
+      <TooltipContent side="inline-end">{label}</TooltipContent>
     </Tooltip>
   )
 }
@@ -438,7 +452,6 @@ function AgentAppRailItem({
   onClick?: (event: React.MouseEvent<HTMLElement>) => void
 }) {
   const mode = React.useContext(ModeContext)
-  const { railLabels } = useAgentAppLayout()
   const { isMobile, setOpenMobile } = useSidebar()
   const toggle = pressed !== undefined
   const click = (event: React.MouseEvent<HTMLElement>) => {
@@ -481,7 +494,7 @@ function AgentAppRailItem({
       </SidebarMenuButton>
     )
   return (
-    <Tooltip>
+    <Tooltip onOpenChange={checkRailLabel}>
       <TooltipTrigger
         render={
           <SidebarMenuButton
@@ -495,9 +508,7 @@ function AgentAppRailItem({
         {icon}
         <AgentAppRailLabel>{label}</AgentAppRailLabel>
       </TooltipTrigger>
-      <TooltipContent side="inline-end" hidden={railLabels}>
-        {label}
-      </TooltipContent>
+      <TooltipContent side="inline-end">{label}</TooltipContent>
     </Tooltip>
   )
 }

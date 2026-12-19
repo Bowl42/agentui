@@ -44,6 +44,8 @@ type Story = StoryObj<typeof meta>
 
 const searched = fn()
 const routed = fn()
+const filesName = "Files in the shared project folders"
+const newConversationName = "New conversation in this workspace"
 
 type Area = "chat" | "files" | "settings"
 
@@ -55,10 +57,12 @@ function App({
   variant,
   toggle = false,
   labels = false,
+  longNames = false,
 }: {
   variant?: "inset" | "sidebar"
   toggle?: boolean
   labels?: boolean
+  longNames?: boolean
 }) {
   const [area, setArea] = React.useState<Area>("chat")
   const [dark, setDark] = React.useState(false)
@@ -83,7 +87,7 @@ function App({
       />
       <AgentAppRailItem
         icon={<HugeiconsIcon icon={Folder01Icon} strokeWidth={2} />}
-        label="Files"
+        label={longNames ? filesName : "Files"}
         href="/files"
         current={area === "files"}
         onClick={go("files")}
@@ -145,6 +149,9 @@ function App({
         {...(variant ? { variant } : {})}
         header={<span className="text-sm font-semibold">Agent</span>}
         {...(labels ? { onNewConversation: () => {} } : {})}
+        {...(longNames
+          ? { labels: { newConversation: newConversationName } }
+          : {})}
         projects={[]}
         conversations={[
           { id: "a", title: "Translate a document" },
@@ -293,15 +300,63 @@ export const FoldedLabels: Story = {
       controls.getByRole("button", { name: "Toggle Sidebar" })
     )
     const sheet = await body.findByRole("dialog")
-    await waitFor(() =>
-      expect(sheet.getBoundingClientRect().left).toBe(
-        rail.getBoundingClientRect().right
-      )
-    )
+    const root = canvasElement.ownerDocument.documentElement
+    const size = root.style.fontSize
+    try {
+      for (const fontSize of [size, "20px"]) {
+        root.style.fontSize = fontSize
+        await waitFor(() =>
+          expect(sheet.getBoundingClientRect().left).toBe(
+            rail.getBoundingClientRect().right
+          )
+        )
+      }
+    } finally {
+      root.style.fontSize = size
+    }
     await userEvent.keyboard("{Escape}")
     await waitFor(() => expect(body.queryByRole("dialog")).toBeNull())
     await userEvent.click(controls.getByRole("button", { name: "Show labels" }))
     await waitFor(() => expect(container(canvasElement)).toBeVisible())
+  },
+}
+
+/** A name cut short in the column appears in full on hover or focus. */
+export const LongLabels: Story = {
+  ...FoldedLabels,
+  render: () => <App labels longNames />,
+  play: async ({ canvas }) => {
+    const rail = within(
+      canvas
+        .getByRole("navigation", { name: "Areas" })
+        .closest<HTMLElement>("[data-slot=agent-app-rail]")!
+    )
+    const tooltip = { selector: "[data-slot=tooltip-content]" }
+    const closed = () =>
+      waitFor(() => expect(document.querySelector(tooltip.selector)).toBeNull())
+    for (const [role, short, name] of [
+      ["button", "Toggle Sidebar", newConversationName],
+      ["link", "Chat", filesName],
+    ] as const) {
+      const previous = rail.getByRole(role, { name: short })
+      const item = rail.getByRole(role, { name })
+      const text = within(item).getByText(name)
+      await expect(text.scrollWidth).toBeGreaterThan(text.clientWidth)
+      previous.focus()
+      await userEvent.tab()
+      await expect(item).toHaveFocus()
+      await waitFor(() => expect(body.getByText(name, tooltip)).toBeVisible())
+      await userEvent.tab({ shift: true })
+      await expect(previous).toHaveFocus()
+      await closed()
+
+      await userEvent.hover(item)
+      await waitFor(() => expect(body.getByText(name, tooltip)).toBeVisible())
+      await userEvent.unhover(item)
+      await userEvent.hover(previous)
+      await closed()
+      await userEvent.unhover(previous)
+    }
   },
 }
 
