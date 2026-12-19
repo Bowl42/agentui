@@ -63,7 +63,11 @@ const railItem = cn(
 
 /** Beside the icon in a labelled column, including on an app's own trigger. */
 function AgentAppRailLabel({ children }: { children: string }) {
-  return <span className="hidden group-data-labels/rail:block">{children}</span>
+  return (
+    <span className="hidden min-w-0 truncate group-data-labels/rail:block">
+      {children}
+    </span>
+  )
 }
 
 /** A button of the rail's column, named by its tooltip. */
@@ -76,6 +80,7 @@ function RailButton({
   icon: IconSvgElement
   label: string
 }) {
+  const { railLabels } = useAgentAppLayout()
   return (
     <Tooltip>
       <TooltipTrigger
@@ -91,7 +96,9 @@ function RailButton({
         <HugeiconsIcon icon={icon} strokeWidth={2} />
         <AgentAppRailLabel>{label}</AgentAppRailLabel>
       </TooltipTrigger>
-      <TooltipContent side="inline-end">{label}</TooltipContent>
+      <TooltipContent side="inline-end" hidden={railLabels}>
+        {label}
+      </TooltipContent>
     </Tooltip>
   )
 }
@@ -170,7 +177,7 @@ function RailColumn({
       data-slot="agent-app-rail"
       data-labels={railLabels ? "" : undefined}
       className={cn(
-        "group/rail relative z-20 flex w-(--agent-app-rail-width) shrink-0 flex-col items-center gap-1 overflow-y-auto border-e border-sidebar-border bg-frame p-2 text-sidebar-foreground group-data-phone/sidebar-wrapper:hidden",
+        "group/rail relative z-20 flex w-[var(--agent-app-rail-width,var(--sidebar-width-icon))] shrink-0 flex-col items-center gap-1 overflow-y-auto border-e border-sidebar-border bg-frame p-2 text-sidebar-foreground group-data-phone/sidebar-wrapper:hidden",
         "group-has-data-[variant=inset]/sidebar-wrapper:border-e-0 group-has-data-[variant=inset]/sidebar-wrapper:pt-4 group-has-data-[variant=inset]/sidebar-wrapper:pb-4 group-has-data-[variant=inset]/sidebar-wrapper:pointer-coarse:*:first:mt-0.5",
         // As beside the folded inset sidebar's card: the main area's. Under
         // a finger, its first item 2px lower, centred on the header's
@@ -346,7 +353,7 @@ function AgentAppRailBrand({
     <div
       data-slot="agent-app-rail-brand"
       className={cn(
-        "mb-2 flex size-8 shrink-0 items-center justify-center",
+        "mb-2 flex size-8 shrink-0 items-center justify-center group-data-labels/rail:w-full group-data-labels/rail:justify-start group-data-labels/rail:gap-1 group-data-labels/rail:px-1 group-data-labels/rail:text-sm group-data-labels/rail:font-semibold",
         className
       )}
       {...props}
@@ -356,10 +363,11 @@ function AgentAppRailBrand({
       <div
         role="img"
         aria-label={label}
-        className="flex size-6 items-center justify-center rounded-md bg-foreground text-xs font-semibold text-background has-[>img,>svg]:bg-transparent has-[>img,>svg]:text-foreground [&>img]:size-full [&>svg]:size-full"
+        className="flex size-6 shrink-0 items-center justify-center rounded-md bg-foreground text-xs font-semibold text-background has-[>img,>svg]:bg-transparent has-[>img,>svg]:text-foreground [&>img]:size-full [&>svg]:size-full"
       >
         {children}
       </div>
+      <AgentAppRailLabel>{label}</AgentAppRailLabel>
     </div>
   )
 }
@@ -430,6 +438,7 @@ function AgentAppRailItem({
   onClick?: (event: React.MouseEvent<HTMLElement>) => void
 }) {
   const mode = React.useContext(ModeContext)
+  const { railLabels } = useAgentAppLayout()
   const { isMobile, setOpenMobile } = useSidebar()
   const toggle = pressed !== undefined
   const click = (event: React.MouseEvent<HTMLElement>) => {
@@ -486,7 +495,9 @@ function AgentAppRailItem({
         {icon}
         <AgentAppRailLabel>{label}</AgentAppRailLabel>
       </TooltipTrigger>
-      <TooltipContent side="inline-end">{label}</TooltipContent>
+      <TooltipContent side="inline-end" hidden={railLabels}>
+        {label}
+      </TooltipContent>
     </Tooltip>
   )
 }

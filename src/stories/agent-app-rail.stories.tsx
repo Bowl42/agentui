@@ -70,7 +70,10 @@ function App({
     setArea(to)
   }
   const rail = (
-    <AgentAppRail label="Areas">
+    <AgentAppRail
+      label="Areas"
+      header={labels && <AgentAppRailBrand label="Acme">A</AgentAppRailBrand>}
+    >
       <AgentAppRailItem
         icon={<HugeiconsIcon icon={BubbleChatIcon} strokeWidth={2} />}
         label="Chat"
@@ -259,7 +262,6 @@ export const Labels: Story = {
     await userEvent.click(toggle)
     await expect(within(chat).getByText("Chat")).toBeVisible()
     await aligned()
-    await userEvent.unhover(toggle)
   },
 }
 
@@ -391,7 +393,7 @@ const phoneWidth = {
 export const Phone: Story = {
   ...phoneWidth,
   args: { sidebar: null },
-  render: () => <App labels />,
+  render: () => <App />,
   play: async ({ canvas }) => {
     routed.mockClear()
     await expect(
@@ -436,6 +438,11 @@ export const Phone: Story = {
       )
     ).toHaveAttribute("aria-current", "page")
   },
+}
+
+export const PhoneLabels: Story = {
+  ...Phone,
+  render: () => <App labels />,
 }
 
 /**

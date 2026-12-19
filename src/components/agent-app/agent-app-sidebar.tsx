@@ -1839,7 +1839,7 @@ function SidebarShell({
             sheetClassName: cn(
               // The portal is outside the rail's CSS variables.
               railLabels
-                ? "data-[side=left]:left-[192px]"
+                ? "data-[side=left]:left-48"
                 : "data-[side=left]:left-12 pointer-coarse:data-[side=left]:left-18",
               // Under the titlebar, which keeps its buttons in sight.
               titlebar &&
