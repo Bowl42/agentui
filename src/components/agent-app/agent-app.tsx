@@ -723,14 +723,18 @@ function AgentApp({
   // root, for what opens in a portal too (the folded sidebar's sheet).
   const hasTitlebar = titlebar !== null
   const fine = useMedia(FINE)
-  const systemRow = useSystemRow(hasTitlebar)
-  const compactTitlebar = fine && !systemRow && titlebar?.density === "compact"
+  const compactTitlebar = fine && titlebar?.density === "compact"
   React.useLayoutEffect(() => {
     if (!hasTitlebar) return
     const root = document.documentElement.style
+    // Only an absent offset shortens the bar. Even zero marks a shared
+    // system row, and the host can set or remove it after mount.
+    const fallback = compactTitlebar
+      ? "calc(2.5rem + min(0px, var(--agent-app-titlebar-top, -0.5rem)))"
+      : "2.5rem"
     root.setProperty(
       "--agent-app-titlebar",
-      `env(titlebar-area-height, var(--agent-app-titlebar-height, ${compactTitlebar ? "2rem" : "2.5rem"}))`
+      `env(titlebar-area-height, var(--agent-app-titlebar-height, ${fallback}))`
     )
     return () => {
       root.removeProperty("--agent-app-titlebar")

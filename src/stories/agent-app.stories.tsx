@@ -1137,10 +1137,29 @@ export const TitlebarCompact: Story = {
     const bar = canvasElement.querySelector<HTMLElement>(
       "[data-slot=agent-app-titlebar]"
     )!
-    const row = bar.getBoundingClientRect()
-    await expect(row.height).toBe(
-      matchMedia("(pointer: fine)").matches ? 32 : 40
-    )
+    const height = matchMedia("(pointer: fine)").matches ? 32 : 40
+    const back = within(bar).getByRole("button", { name: "Back" })
+    const card = canvasElement.querySelector("[data-slot=sidebar-inset]")!
+    const check = async (expected: number, top = 0) => {
+      const row = bar.getBoundingClientRect()
+      const button = back.getBoundingClientRect()
+      await expect(row.height).toBe(expected)
+      await expect(button.top).toBeGreaterThanOrEqual(row.top + top)
+      await expect(button.bottom).toBeLessThanOrEqual(row.bottom)
+      await expect(card.getBoundingClientRect().top).toBe(row.bottom)
+    }
+    await check(height)
+    // The host can start or stop sharing a system row after mount.
+    const root = document.documentElement.style
+    try {
+      root.setProperty("--agent-app-titlebar-top", "8px")
+      await check(40, 8)
+      root.setProperty("--agent-app-titlebar-top", "0px")
+      await check(40)
+    } finally {
+      root.removeProperty("--agent-app-titlebar-top")
+    }
+    await check(height)
   },
 }
 
