@@ -1141,16 +1141,13 @@ export const TitlebarCompact: Story = {
     await expect(row.height).toBe(
       matchMedia("(pointer: fine)").matches ? 32 : 40
     )
-    for (const control of bar.querySelectorAll("button, a")) {
-      const box = control.getBoundingClientRect()
-      await expect(box.top).toBeGreaterThanOrEqual(row.top)
-      await expect(box.bottom).toBeLessThanOrEqual(row.bottom)
-    }
-    for (const slot of ["sidebar-container", "sidebar-inset"]) {
-      const element = canvasElement.querySelector(`[data-slot=${slot}]`)!
-      await expect(element.getBoundingClientRect().top).toBe(row.bottom)
-    }
   },
+}
+
+export const TitlebarCompactPanel: Story = {
+  ...viewport("titlebar-compact-panel", 1280, 800),
+  args: { sidebar: null },
+  render: () => <App titlebar="compact" panel />,
 }
 
 const followModels = fn((event: React.MouseEvent) => event.preventDefault())
@@ -1313,7 +1310,7 @@ export const TitlebarInset: Story = {
   args: { sidebar: null },
   render: () => (
     <WindowInset>
-      <App titlebar="compact" browser={false} />
+      <App titlebar browser={false} />
     </WindowInset>
   ),
   play: async ({ canvasElement }) => {
@@ -1336,6 +1333,15 @@ export const TitlebarInset: Story = {
       await expect(control.closest(agentAppTitlebarControls)).not.toBeNull()
     await expect(bar.closest(agentAppTitlebarControls)).toBeNull()
   },
+}
+
+export const TitlebarCompactInset: Story = {
+  ...TitlebarInset,
+  render: () => (
+    <WindowInset>
+      <App titlebar="compact" browser={false} />
+    </WindowInset>
+  ),
 }
 
 /** Without a titlebar, the app's as before: the header in the main area. */

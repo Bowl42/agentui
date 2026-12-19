@@ -1686,7 +1686,7 @@ function BrowserPane({
         className={cn(
           "max-w-full min-w-0 shrink justify-start gap-0.5 overflow-x-auto overflow-y-hidden rounded-none bg-transparent px-1 py-0 inset-ring-0 group-data-horizontal/tabs:h-9 data-more-left:mask-l-from-[calc(100%-2rem)] data-more-right:mask-r-from-[calc(100%-2rem)] pointer-coarse:group-data-horizontal/tabs:h-9 max-sm:pointer-coarse:grid max-sm:pointer-coarse:grow max-sm:pointer-coarse:auto-cols-fr max-sm:pointer-coarse:grid-flow-col",
           // A titlebar's: a gap between the pieces.
-          barContainer && "gap-1"
+          barContainer && "max-h-full gap-1"
         )}
         onDragOver={(event) => {
           if (!dragged || !event.dataTransfer.types.includes(tabType)) return
@@ -2031,7 +2031,7 @@ function BrowserTabTrigger({
               // pointer. Dark, where the panel is hardly lighter than
               // the frame, the one shown a step lighter.
               inTitlebar &&
-                "w-60 text-foreground/70 hover:bg-foreground/5 last:*:data-[slot=browser-tab-line]:hidden hover:*:data-[slot=browser-tab-line]:hidden data-active:bg-background data-active:text-foreground data-active:*:data-[slot=browser-tab-line]:hidden dark:data-active:bg-foreground/15 [&:has(+:hover)>[data-slot=browser-tab-line]]:hidden [&:has(+[data-active])>[data-slot=browser-tab-line]]:hidden"
+                "max-h-[calc(100%-var(--spacing))] w-60 text-foreground/70 hover:bg-foreground/5 focus-visible:ring-inset last:*:data-[slot=browser-tab-line]:hidden hover:*:data-[slot=browser-tab-line]:hidden data-active:bg-background data-active:text-foreground data-active:*:data-[slot=browser-tab-line]:hidden dark:data-active:bg-foreground/15 [&:has(+:hover)>[data-slot=browser-tab-line]]:hidden [&:has(+[data-active])>[data-slot=browser-tab-line]]:hidden"
             )}
           />
         )}

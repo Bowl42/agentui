@@ -102,6 +102,7 @@ const RAIL_WIDTH = 48
 const SIDEBAR_WIDTH = 240
 const TOUCH_SIDEBAR_WIDTH = SIDEBAR_WIDTH + 28
 
+const FINE = "(pointer: fine)"
 const COARSE = "(pointer: coarse)"
 
 /** Round the main area where it is a card on the sidebar's colour. */
@@ -721,8 +722,9 @@ function AgentApp({
   // Its height, the window's own title bar's where it has one: on the
   // root, for what opens in a portal too (the folded sidebar's sheet).
   const hasTitlebar = titlebar !== null
-  const fine = useMedia("(pointer: fine)")
-  const compactTitlebar = fine && titlebar?.density === "compact"
+  const fine = useMedia(FINE)
+  const systemRow = useSystemRow(hasTitlebar)
+  const compactTitlebar = fine && !systemRow && titlebar?.density === "compact"
   React.useLayoutEffect(() => {
     if (!hasTitlebar) return
     const root = document.documentElement.style

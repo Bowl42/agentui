@@ -5363,7 +5363,11 @@ fixed after, so a conversation never moves to another project
   own (`AgentAppPage`) gives the header no `title`.
 - **Titlebar** (`titlebar`, for a desktop app's window, from 640px): a
   bar across the window's top, 40px or the window's own title bar's
-  height (`env(titlebar-area-height)`). At its start, past the window's
+  height (`env(titlebar-area-height)`). Set `titlebar={{ density: "compact" }}`
+  for a 32px row on fine pointers only. The default density is `"default"`.
+  A host's height takes precedence and a shared system row keeps its normal
+  height. Browser tabs fit the row. AuthPage uses its own 40px fallback.
+  At its start, past the window's
   own buttons (`env(titlebar-area-x)`, macOS's), back and forward, the
   app's (`{ back: { onClick, disabled }, forward: { onClick, disabled } }`,
   named by `labels.back` and `labels.forward`), and the sidebar's button;
