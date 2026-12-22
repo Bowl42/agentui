@@ -8,8 +8,10 @@ import {
   Settings02Icon,
   Moon02Icon,
   Sun03Icon,
+  TextIcon,
 } from "@hugeicons/core-free-icons"
 import { expect, fn, userEvent, waitFor, within } from "storybook/test"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { coarseHitSize } from "@/stories/touch"
 
 import { AgentApp, AgentAppHeader } from "@/components/agent-app/agent-app"
@@ -42,6 +44,8 @@ type Story = StoryObj<typeof meta>
 
 const searched = fn()
 const routed = fn()
+const filesName = "Files in the shared project folders"
+const newConversationName = "New conversation in this workspace"
 
 type Area = "chat" | "files" | "settings"
 
@@ -52,19 +56,28 @@ type Area = "chat" | "files" | "settings"
 function App({
   variant,
   toggle = false,
+  labels = false,
+  longNames = false,
 }: {
   variant?: "inset" | "sidebar"
   toggle?: boolean
+  labels?: boolean
+  longNames?: boolean
 }) {
   const [area, setArea] = React.useState<Area>("chat")
   const [dark, setDark] = React.useState(false)
+  const phone = useIsMobile()
+  const [showLabels, setShowLabels] = React.useState(labels)
   const go = (to: Area) => (event: React.MouseEvent) => {
     event.preventDefault()
     routed(to)
     setArea(to)
   }
   const rail = (
-    <AgentAppRail label="Areas">
+    <AgentAppRail
+      label="Areas"
+      header={labels && <AgentAppRailBrand label="Acme">A</AgentAppRailBrand>}
+    >
       <AgentAppRailItem
         icon={<HugeiconsIcon icon={BubbleChatIcon} strokeWidth={2} />}
         label="Chat"
@@ -74,7 +87,7 @@ function App({
       />
       <AgentAppRailItem
         icon={<HugeiconsIcon icon={Folder01Icon} strokeWidth={2} />}
-        label="Files"
+        label={longNames ? filesName : "Files"}
         href="/files"
         current={area === "files"}
         onClick={go("files")}
@@ -85,6 +98,14 @@ function App({
         onClick={() => searched()}
       />
       <AgentAppRailFooter>
+        {labels && !phone && (
+          <AgentAppRailItem
+            icon={<HugeiconsIcon icon={TextIcon} strokeWidth={2} />}
+            label="Show labels"
+            pressed={showLabels}
+            onClick={() => setShowLabels((shown) => !shown)}
+          />
+        )}
         {toggle && (
           <AgentAppRailItem
             icon={
@@ -127,6 +148,10 @@ function App({
       <AgentAppSidebar
         {...(variant ? { variant } : {})}
         header={<span className="text-sm font-semibold">Agent</span>}
+        {...(labels ? { onNewConversation: () => {} } : {})}
+        {...(longNames
+          ? { labels: { newConversation: newConversationName } }
+          : {})}
         projects={[]}
         conversations={[
           { id: "a", title: "Translate a document" },
@@ -135,7 +160,7 @@ function App({
       />
     )
   return (
-    <AgentApp rail={rail} sidebar={sidebar}>
+    <AgentApp rail={rail} railLabels={showLabels} sidebar={sidebar}>
       <AgentAppHeader title={area === "files" ? "Files" : "A conversation"} />
     </AgentApp>
   )
@@ -215,6 +240,123 @@ export const Default: Story = {
       box.right
     )
     await userEvent.keyboard("{Control>}b{/Control}")
+  },
+}
+
+/** The app can switch the column between icons and names beside them. */
+export const Labels: Story = {
+  args: { sidebar: null },
+  render: () => <App labels />,
+  play: async ({ canvas, canvasElement }) => {
+    const areas = canvas.getByRole("navigation", { name: "Areas" })
+    const rail = areas.closest("[data-slot=agent-app-rail]")!
+    const chat = within(areas).getByRole("link", { name: "Chat" })
+    const toggle = within(areas).getByRole("button", { name: "Show labels" })
+    const sidebar = container(canvasElement)
+    const aligned = () =>
+      waitFor(() =>
+        expect(sidebar.getBoundingClientRect().left).toBe(
+          rail.getBoundingClientRect().right
+        )
+      )
+    await expect(within(chat).getByText("Chat")).toBeVisible()
+    await expect(within(areas).getByText("Settings")).toBeVisible()
+    await aligned()
+    await userEvent.click(toggle)
+    await expect(within(chat).getByText("Chat")).not.toBeVisible()
+    await expect(rail.getBoundingClientRect().width).toBe(48)
+    await aligned()
+    await userEvent.click(toggle)
+    await expect(within(chat).getByText("Chat")).toBeVisible()
+    await aligned()
+  },
+}
+
+/** At this width only the narrow rail leaves room for the sidebar. */
+export const FoldedLabels: Story = {
+  parameters: {
+    viewport: {
+      options: {
+        narrow: {
+          name: "Narrow",
+          styles: { width: "912px", height: "768px" },
+          type: "desktop",
+        },
+      },
+    },
+  },
+  globals: { viewport: { value: "narrow", isRotated: false } },
+  args: { sidebar: null },
+  render: () => <App labels />,
+  play: async ({ canvas, canvasElement }) => {
+    const rail = canvas
+      .getByRole("navigation", { name: "Areas" })
+      .closest<HTMLElement>("[data-slot=agent-app-rail]")!
+    const controls = within(rail)
+    const action = controls.getByText("New conversation")
+    await expect(action).toBeVisible()
+    await expect(action.scrollWidth).toBeLessThanOrEqual(action.clientWidth)
+    await userEvent.click(
+      controls.getByRole("button", { name: "Toggle Sidebar" })
+    )
+    const sheet = await body.findByRole("dialog")
+    const root = canvasElement.ownerDocument.documentElement
+    const size = root.style.fontSize
+    try {
+      for (const fontSize of [size, "20px"]) {
+        root.style.fontSize = fontSize
+        await waitFor(() =>
+          expect(sheet.getBoundingClientRect().left).toBe(
+            rail.getBoundingClientRect().right
+          )
+        )
+      }
+    } finally {
+      root.style.fontSize = size
+    }
+    await userEvent.keyboard("{Escape}")
+    await waitFor(() => expect(body.queryByRole("dialog")).toBeNull())
+    await userEvent.click(controls.getByRole("button", { name: "Show labels" }))
+    await waitFor(() => expect(container(canvasElement)).toBeVisible())
+  },
+}
+
+/** A name cut short in the column appears in full on hover or focus. */
+export const LongLabels: Story = {
+  ...FoldedLabels,
+  render: () => <App labels longNames />,
+  play: async ({ canvas }) => {
+    const rail = within(
+      canvas
+        .getByRole("navigation", { name: "Areas" })
+        .closest<HTMLElement>("[data-slot=agent-app-rail]")!
+    )
+    const tooltip = { selector: "[data-slot=tooltip-content]" }
+    const closed = () =>
+      waitFor(() => expect(document.querySelector(tooltip.selector)).toBeNull())
+    for (const [role, short, name] of [
+      ["button", "Toggle Sidebar", newConversationName],
+      ["link", "Chat", filesName],
+    ] as const) {
+      const previous = rail.getByRole(role, { name: short })
+      const item = rail.getByRole(role, { name })
+      const text = within(item).getByText(name)
+      await expect(text.scrollWidth).toBeGreaterThan(text.clientWidth)
+      previous.focus()
+      await userEvent.tab()
+      await expect(item).toHaveFocus()
+      await waitFor(() => expect(body.getByText(name, tooltip)).toBeVisible())
+      await userEvent.tab({ shift: true })
+      await expect(previous).toHaveFocus()
+      await closed()
+
+      await userEvent.hover(item)
+      await waitFor(() => expect(body.getByText(name, tooltip)).toBeVisible())
+      await userEvent.unhover(item)
+      await userEvent.hover(previous)
+      await closed()
+      await userEvent.unhover(previous)
+    }
   },
 }
 
@@ -326,7 +468,10 @@ export const Phone: Story = {
     ).toHaveLength(1)
     const files = areas.getByRole("link", { name: "Files" })
     // Its name under its icon, not in a tooltip.
-    await waitFor(() => expect(within(files).getByText("Files")).toBeVisible())
+    const name = within(files).getByText("Files")
+    await waitFor(() =>
+      expect(name.getBoundingClientRect().width).toBeGreaterThan(1)
+    )
     await expect(areas.getByRole("link", { name: "Chat" })).toHaveAttribute(
       "aria-current",
       "page"
@@ -348,6 +493,11 @@ export const Phone: Story = {
       )
     ).toHaveAttribute("aria-current", "page")
   },
+}
+
+export const PhoneLabels: Story = {
+  ...Phone,
+  render: () => <App labels />,
 }
 
 /**

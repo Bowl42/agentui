@@ -53,12 +53,39 @@ const ModeContext = React.createContext<"rail" | "menu">("rail")
  * on a touch screen (its target 44px, past it, unseen). For
  * an app's own item that is another trigger, e.g. a popover's:
  * `<PopoverTrigger render={<SidebarMenuButton aria-label="…"
- * className={railItem} />}>`.
+ * className={railItem} />}>` with an `AgentAppRailLabel` after the icon.
  */
 const railItem = cn(
   "touch-target relative size-8 justify-center overflow-visible p-0",
+  "group-data-labels/rail:w-full group-data-labels/rail:justify-start group-data-labels/rail:px-2",
   sidebarRow
 )
+
+/** Beside the icon in a labelled column, including on an app's own trigger. */
+function AgentAppRailLabel({ children }: { children: string }) {
+  return (
+    <span
+      data-slot="agent-app-rail-label"
+      className="hidden min-w-0 truncate group-data-labels/rail:block"
+    >
+      {children}
+    </span>
+  )
+}
+
+// Measure when the pointer or focus arrives: only an icon or a name
+// that no longer fits needs the tooltip.
+const checkRailLabel: React.ComponentProps<typeof Tooltip>["onOpenChange"] = (
+  open,
+  details
+) => {
+  if (!open) return
+  const name = details.trigger?.querySelector(
+    "[data-slot=agent-app-rail-label]"
+  )
+  if (name && name.clientWidth > 0 && name.scrollWidth <= name.clientWidth)
+    details.cancel()
+}
 
 /** A button of the rail's column, named by its tooltip. */
 function RailButton({
@@ -71,7 +98,7 @@ function RailButton({
   label: string
 }) {
   return (
-    <Tooltip>
+    <Tooltip onOpenChange={checkRailLabel}>
       <TooltipTrigger
         render={
           <SidebarMenuButton
@@ -83,6 +110,7 @@ function RailButton({
         }
       >
         <HugeiconsIcon icon={icon} strokeWidth={2} />
+        <AgentAppRailLabel>{label}</AgentAppRailLabel>
       </TooltipTrigger>
       <TooltipContent side="inline-end">{label}</TooltipContent>
     </Tooltip>
@@ -141,7 +169,7 @@ function RailControls() {
  * The column at the window's start edge, from 640px wide: the sidebar's
  * button where it is folded, then the app's areas, if any. Narrow (48px)
  * for a mouse and for a finger alike: 32px icons, a finger's 44px
- * targets unseen past them.
+ * targets unseen past them. With `railLabels`, the names beside the icons.
  * Above the sidebar, which slides under it as it closes. Its first item
  * level with the sidebar's top bar and the header (centres 24px down, or
  * 32px in an inset sidebar's padding; 26px and 34px on a touch screen), its last with the sidebar's
@@ -157,11 +185,13 @@ function RailColumn({
   /** At its top, before the sidebar's buttons: the app's mark. */
   header?: React.ReactNode
 }) {
+  const { railLabels } = useAgentAppLayout()
   return (
     <div
       data-slot="agent-app-rail"
+      data-labels={railLabels ? "" : undefined}
       className={cn(
-        "relative z-20 flex w-(--sidebar-width-icon) shrink-0 flex-col items-center gap-1 overflow-y-auto border-e border-sidebar-border bg-frame p-2 text-sidebar-foreground group-data-phone/sidebar-wrapper:hidden",
+        "group/rail relative z-20 flex w-[var(--agent-app-rail-width,var(--sidebar-width-icon))] shrink-0 flex-col items-center gap-1 overflow-y-auto border-e border-sidebar-border bg-frame p-2 text-sidebar-foreground group-data-phone/sidebar-wrapper:hidden",
         "group-has-data-[variant=inset]/sidebar-wrapper:border-e-0 group-has-data-[variant=inset]/sidebar-wrapper:pt-4 group-has-data-[variant=inset]/sidebar-wrapper:pb-4 group-has-data-[variant=inset]/sidebar-wrapper:pointer-coarse:*:first:mt-0.5",
         // As beside the folded inset sidebar's card: the main area's. Under
         // a finger, its first item 2px lower, centred on the header's
@@ -212,7 +242,7 @@ function AgentAppRail({
     <RailColumn className={className} header={header}>
       <nav
         aria-label={label}
-        className="flex min-h-0 flex-1 flex-col items-center gap-1"
+        className="flex min-h-0 w-full flex-1 flex-col items-center gap-1"
         {...props}
       >
         {children}
@@ -337,7 +367,7 @@ function AgentAppRailBrand({
     <div
       data-slot="agent-app-rail-brand"
       className={cn(
-        "mb-2 flex size-8 shrink-0 items-center justify-center",
+        "mb-2 flex size-8 shrink-0 items-center justify-center group-data-labels/rail:w-full group-data-labels/rail:justify-start group-data-labels/rail:gap-1 group-data-labels/rail:px-1 group-data-labels/rail:text-sm group-data-labels/rail:font-semibold",
         className
       )}
       {...props}
@@ -347,10 +377,11 @@ function AgentAppRailBrand({
       <div
         role="img"
         aria-label={label}
-        className="flex size-6 items-center justify-center rounded-md bg-foreground text-xs font-semibold text-background has-[>img,>svg]:bg-transparent has-[>img,>svg]:text-foreground [&>img]:size-full [&>svg]:size-full"
+        className="flex size-6 shrink-0 items-center justify-center rounded-md bg-foreground text-xs font-semibold text-background has-[>img,>svg]:bg-transparent has-[>img,>svg]:text-foreground [&>img]:size-full [&>svg]:size-full"
       >
         {children}
       </div>
+      <AgentAppRailLabel>{label}</AgentAppRailLabel>
     </div>
   )
 }
@@ -380,7 +411,10 @@ function AgentAppRailFooter({
   return (
     <div
       data-slot="agent-app-rail-footer"
-      className={cn("mt-auto flex flex-col items-center gap-1", className)}
+      className={cn(
+        "mt-auto flex w-full flex-col items-center gap-1",
+        className
+      )}
       {...props}
     >
       {children}
@@ -389,8 +423,8 @@ function AgentAppRailFooter({
 }
 
 /**
- * An area: its icon, its name in a tooltip (under it in a phone's bar,
- * and in the column on a touch screen). A link with `href`, where ⌘, Ctrl or Shift and a click are the
+ * An area: its icon, its name in a tooltip and optionally beside it
+ * (under it in a phone's bar). A link with `href`, where ⌘, Ctrl or Shift and a click are the
  * browser's, e.g. a new tab; `onClick` is for the rest, e.g. to route.
  */
 function AgentAppRailItem({
@@ -460,7 +494,7 @@ function AgentAppRailItem({
       </SidebarMenuButton>
     )
   return (
-    <Tooltip>
+    <Tooltip onOpenChange={checkRailLabel}>
       <TooltipTrigger
         render={
           <SidebarMenuButton
@@ -472,6 +506,7 @@ function AgentAppRailItem({
         }
       >
         {icon}
+        <AgentAppRailLabel>{label}</AgentAppRailLabel>
       </TooltipTrigger>
       <TooltipContent side="inline-end">{label}</TooltipContent>
     </Tooltip>
@@ -497,6 +532,7 @@ export {
   AgentAppRailFooter,
   AgentAppRailItem,
   AgentAppRailMenu,
+  AgentAppRailLabel,
   RailContext,
   railItem,
   sidebarRow,
