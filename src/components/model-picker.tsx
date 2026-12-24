@@ -82,6 +82,11 @@ type ModelEffort = { value: string; label: string }
 type ModelOption = {
   id: string
   label: string
+  /**
+   * Before its name in the list and in the trigger: e.g. the model's
+   * maker's mark, for a group that mixes models from several makers.
+   */
+  icon?: React.ReactNode
   /** What sets it apart, on the right: "200k · $15". */
   detail?: string
   /**
@@ -460,7 +465,7 @@ function ModelLabel({
   query?: string
 }) {
   const at = query ? model.label.toLowerCase().indexOf(query) : -1
-  return (
+  const text = (
     <span className="flex min-w-0 items-center gap-1">
       <span className="truncate">
         {at < 0 ? (
@@ -476,6 +481,19 @@ function ModelLabel({
         )}
       </span>
       {model.badge && <span className={modelBadge}>{model.badge}</span>}
+    </span>
+  )
+  if (model.icon === undefined || model.icon === null) return text
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span
+        aria-hidden="true"
+        data-slot="model-picker-model-icon"
+        className="flex shrink-0 items-center text-muted-foreground [&_svg:not([class*='size-'])]:size-4"
+      >
+        {model.icon}
+      </span>
+      {text}
     </span>
   )
 }
@@ -1490,6 +1508,8 @@ function ModelPicker({
           group.models.some((model) => model.id === valueProp)
         )?.label
       : undefined
+  const selectedModelIcon =
+    !selectedIcon || selectedGroup ? chosen?.icon : undefined
   // The chosen model gone from the list, or not usable now: kept, said.
   const gone =
     valueProp !== null &&
@@ -2770,6 +2790,9 @@ function ModelPicker({
                                             model={{
                                               id: model.id,
                                               label: model.label,
+                                              ...(model.icon !== undefined
+                                                ? { icon: model.icon }
+                                                : {}),
                                             }}
                                             query={needle}
                                           />
@@ -3238,9 +3261,10 @@ function ModelPicker({
         data-slot="model-picker"
         data-unavailable={unavailable ? "" : undefined}
         aria-label={labels.trigger(shown)}
-        // Its row in a one-line composer's sheet: the group's mark, else
-        // a model's.
+        // Its row in a one-line composer's sheet: the model's or group's
+        // mark, else a chip.
         rowIcon={
+          chosen?.icon ??
           groupIcon ?? <HugeiconsIcon icon={AiChipIcon} strokeWidth={2} />
         }
         // Its name and the key that opens it, the app's.
@@ -3290,6 +3314,15 @@ function ModelPicker({
           <>
             {selectedIcon}
             {selectedGroup ? <GroupBefore group={selectedGroup} /> : null}
+            {selectedModelIcon !== undefined && selectedModelIcon !== null && (
+              <span
+                aria-hidden="true"
+                data-slot="model-picker-model-icon"
+                className="flex shrink-0 items-center"
+              >
+                {selectedModelIcon}
+              </span>
+            )}
             <ComposerSelectValue>
               {chosen?.label ?? valueLabel ?? valueProp}
             </ComposerSelectValue>

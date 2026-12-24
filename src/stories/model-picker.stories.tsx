@@ -2158,3 +2158,95 @@ export const TouchKeyboard: Story = {
     await expect(search.getBoundingClientRect().top).toBe(at)
   },
 }
+
+/**
+ * Each model may carry its own `icon` (for a group mixing models from
+ * several makers): shown before its name in the list, in search results,
+ * and in the trigger while chosen.
+ */
+export const ModelIcons: Story = {
+  tags: ["!autodocs"],
+  args: {
+    groups: [
+      {
+        id: "mixed",
+        label: "Workspace",
+        models: [
+          {
+            id: "alpha-pro",
+            label: "Alpha Pro",
+            icon: <HugeiconsIcon icon={SparklesIcon} strokeWidth={2} />,
+            detail: "200k",
+            efforts: steps.slice(1, 4),
+            defaultEffort: "medium",
+          },
+          {
+            id: "beta-fast",
+            label: "Beta Fast",
+            icon: <HugeiconsIcon icon={AiBrain01Icon} strokeWidth={2} />,
+            detail: "128k",
+          },
+          {
+            id: "plain-model",
+            label: "Plain Model",
+            detail: "64k",
+          },
+        ],
+      },
+    ],
+    recent: [],
+    initialModel: "alpha-pro",
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const trigger = canvasElement.querySelector<HTMLElement>(
+      "[data-slot=model-picker]"
+    )!
+    const triggerIcon = trigger.querySelector<HTMLElement>(
+      "[data-slot=model-picker-model-icon]"
+    )!
+    const triggerValue = trigger.querySelector<HTMLElement>(
+      "[data-slot=composer-select-value]"
+    )!
+    await expect(triggerIcon).not.toBeNull()
+    await expect(triggerIcon.getBoundingClientRect().right).toBeLessThanOrEqual(
+      triggerValue.getBoundingClientRect().left
+    )
+
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Model: Alpha Pro · High" })
+    )
+    const dialog = await screen.findByRole("dialog", { name: "Model" })
+    const alpha = within(dialog).getByRole("option", { name: /Alpha Pro/ })
+    const beta = within(dialog).getByRole("option", { name: /Beta Fast/ })
+    const plain = within(dialog).getByRole("option", { name: /Plain Model/ })
+    await expect(
+      alpha.querySelector("[data-slot=model-picker-model-icon]")
+    ).not.toBeNull()
+    await expect(
+      beta.querySelector("[data-slot=model-picker-model-icon]")
+    ).not.toBeNull()
+    await expect(
+      plain.querySelector("[data-slot=model-picker-model-icon]")
+    ).toBeNull()
+
+    const search = within(dialog).getByRole("combobox", {
+      name: "Search models",
+    })
+    await userEvent.type(search, "Beta")
+    const searched = within(dialog).getByRole("option", { name: /Beta Fast/ })
+    await expect(
+      searched.querySelector("[data-slot=model-picker-model-icon]")
+    ).not.toBeNull()
+    await userEvent.clear(search)
+
+    await userEvent.click(
+      within(dialog).getByRole("option", { name: /Plain Model/ })
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Model" })).toBeNull()
+    )
+    await expect(
+      trigger.querySelector("[data-slot=model-picker-model-icon]")
+    ).toBeNull()
+  },
+}
