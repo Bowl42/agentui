@@ -76,7 +76,7 @@
     "@vitest/browser-playwright": "5.1.0",
     "eslint": "10.14.0",
     "eslint-plugin-react-hooks": "7.1.1",
-    "eslint-plugin-react-refresh": "0.5.7",
+    "eslint-plugin-react-refresh": "0.5.8",
     "eslint-plugin-storybook": "10.6.5",
     "globals": "17.14.0",
     "katex": "0.19.1",
