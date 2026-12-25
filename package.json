@@ -68,7 +68,7 @@
     "@storybook/addon-vitest": "10.6.5",
     "@storybook/react-vite": "10.6.5",
     "@streamdown/math": "1.1.0",
-    "@streamdown/mermaid": "1.0.3",
+    "@streamdown/mermaid": "1.0.6",
     "@types/node": "26.6.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
